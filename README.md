@@ -4,6 +4,8 @@ Skyline is a personal, self-hosted deployment platform with a Railway-style dash
 It runs on a single VM and deploys apps, databases, buckets, functions and sandboxes from
 GitHub or Docker images.
 
+![skyline up turns a folder into a URL; on the canvas, staged services deploy together; Claude Code deploys through the MCP server](docs/skyline-launch.gif)
+
 Skyline started as a fork of [Dokploy](https://github.com/Dokploy/dokploy) v0.31.4: the
 deployment engine (`packages/server`) and the tRPC API come from Dokploy, the web interface
 is new. See [License and attribution](#license-and-attribution).
