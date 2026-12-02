@@ -3,7 +3,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 
 /**
  * Served as /install.sh: `curl -fsSL https://<skyline>/install.sh | sh`. The CLI comes from this
- * panel (the repository is private), so its version always matches the server's API.
+ * panel, so its version always matches the server's API.
  */
 const script = (host: string) => `#!/bin/sh
 set -eu

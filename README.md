@@ -110,7 +110,7 @@ The script initializes Docker Swarm, creates the `dokploy-network` overlay netwo
 `skyline_postgres_password` and `skyline_auth_secret` secrets, the `skyline-postgres` service, builds
 `skyline:<commit>` from `main` and starts the `skyline` service and the `skyline-traefik` container.
 Every variable it accepts is listed at the top of the script; `SKYLINE_REPO` and `SKYLINE_BRANCH`
-choose what to build (while the repository is private, use an SSH URL with a deploy key).
+choose what to build (for a private fork, use an SSH URL with a deploy key).
 
 Then:
 
