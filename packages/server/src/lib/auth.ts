@@ -30,23 +30,46 @@ import {
 	sendEmail,
 	sendVerificationEmail,
 } from "../verification/send-verification-email";
-import { apiKeyClient, type RequestClient, trackOAuthRequest } from "../skyline/connected-apps";
+import {
+	apiKeyClient,
+	type RequestClient,
+	trackOAuthRequest,
+} from "../skyline/connected-apps";
 import { auth0Identity, isAuth0Token } from "../skyline/external-auth";
 import { getPublicIpWithFallback } from "../wss/utils";
 import { ac, adminRole, memberRole, ownerRole } from "./access-control";
 import { betterAuthSecret } from "./auth-secret";
 
-const resolveTrustedOrigins = async () => {
+let ownerRegistered = false;
+
+/**
+ * A fresh install is reached on http://<address>:3000, which no setting names yet: BETTER_AUTH_URL is
+ * the future domain, and the server IP is stored only by the first sign-up. Until an owner exists the
+ * origin the request was sent to is trusted, so the sign-up form works; anyone reaching the panel could
+ * create that first account anyway.
+ */
+const firstSignUpOrigin = async (request?: Request) => {
+	if (ownerRegistered || !request) return [];
+	ownerRegistered = Boolean(
+		await db.query.member.findFirst({
+			where: eq(schema.member.role, "owner"),
+		}),
+	);
+	return ownerRegistered ? [] : [new URL(request.url).origin];
+};
+
+const resolveTrustedOrigins = async (request?: Request) => {
 	try {
 		if (IS_CLOUD) {
 			return await getTrustedOrigins();
 		}
-		const [trustedOrigins, settings] = await Promise.all([
+		const [trustedOrigins, settings, signUpOrigin] = await Promise.all([
 			getTrustedOrigins(),
 			getWebServerSettings(),
+			firstSignUpOrigin(request),
 		]);
 
-		if (!settings) return [];
+		if (!settings) return signUpOrigin;
 
 		const devOrigins =
 			process.env.NODE_ENV === "development"
@@ -55,6 +78,7 @@ const resolveTrustedOrigins = async () => {
 		return [
 			...(settings?.serverIp ? [`http://${settings?.serverIp}:3000`] : []),
 			...(settings?.host ? [`https://${settings?.host}`] : []),
+			...signUpOrigin,
 			...devOrigins,
 			...trustedOrigins,
 		];
@@ -165,7 +189,7 @@ const createBetterAuth = () =>
 			before: createAuthMiddleware(async (ctx) => {
 				ctx.context.trustedOrigins = [
 					...(ctx.context.baseURL ? [new URL(ctx.context.baseURL).origin] : []),
-					...(await resolveTrustedOrigins()),
+					...(await resolveTrustedOrigins(ctx.request)),
 				].filter(Boolean);
 
 				if (ctx.path === "/admin/remove-user") {
@@ -602,10 +626,12 @@ export const validateRequest = (request: IncomingMessage) => {
 type ResolvedRequest = Awaited<ReturnType<typeof resolveRequest>>;
 
 /** The app behind a bearer-token request (MCP, CLI, API), or null for the UI's cookie session. */
-export const requestClient = (r: ResolvedRequest): RequestClient | null => ("client" in r && r.client) || null;
+export const requestClient = (r: ResolvedRequest): RequestClient | null =>
+	("client" in r && r.client) || null;
 
 /** True when the token is valid but the user disconnected its app or revoked its session. */
-export const requestBlocked = (r: ResolvedRequest) => "blocked" in r && r.blocked === true;
+export const requestBlocked = (r: ResolvedRequest) =>
+	"blocked" in r && r.blocked === true;
 
 /** The session an API key or an Auth0 token stands for: that user in that workspace. */
 const memberSession = async (userId: string, organizationId: string) => {
@@ -681,13 +707,17 @@ const resolveRequest = async (request: IncomingMessage) => {
 				exp: who.payload.exp,
 			});
 			if (!client) {
-				console.warn("Auth0 token rejected: the user disconnected the app or revoked the session");
+				console.warn(
+					"Auth0 token rejected: the user disconnected the app or revoked the session",
+				);
 				return { session: null, user: null, blocked: true };
 			}
 			return { ...resolved, client };
 		} catch (e) {
 			// The client only sees a 401; the reason (expired, bad audience, JWKS fetch failed…) is only here.
-			console.warn(`Auth0 token rejected: ${e instanceof Error ? e.message : String(e)}`);
+			console.warn(
+				`Auth0 token rejected: ${e instanceof Error ? e.message : String(e)}`,
+			);
 			return { session: null, user: null };
 		}
 	}
@@ -751,8 +781,13 @@ const resolveRequest = async (request: IncomingMessage) => {
 				};
 			}
 
-			const resolved = await memberSession(apiKeyRecord.user.id, organizationId);
-			return resolved.session ? { ...resolved, client: apiKeyClient(request, apiKeyRecord) } : resolved;
+			const resolved = await memberSession(
+				apiKeyRecord.user.id,
+				organizationId,
+			);
+			return resolved.session
+				? { ...resolved, client: apiKeyClient(request, apiKeyRecord) }
+				: resolved;
 		} catch (error) {
 			console.error("Error verifying API key", error);
 			return {
