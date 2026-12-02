@@ -1,0 +1,49 @@
+/* shell styles */
+/* Activity drawer (ported from the mockup) — motion handles the slide, CSS the body resize */
+
+/* Generated from the mockups' base stylesheet by scope_css.py — scoped under .rw */
+
+  .rw .act-panel { position: fixed; top: 56px; right: 8px; bottom: 8px; width: 320px; background: var(--bg); border: 1px solid var(--gray-200); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; z-index: 12;
+    transform: translateX(calc(100% + 16px)); opacity: 0; visibility: hidden; }
+  .rw .proj.activity-open .act-panel { transform: none; opacity: 1; visibility: visible; }
+  .rw .proj.activity-open .proj-body { margin-right: 336px; }
+  .rw .proj-body { transition: margin-right .42s var(--ease-spring); }
+  .rw .proj.activity-open [data-toggle-activity] { background: var(--gray-100); color: var(--fg); }
+  .rw .act-head { padding: 20px 20px 0; flex: none; }
+  .rw .act-head h2 { font-size: 16px; line-height: 26px; font-weight: 600; margin: 0 0 14px; }
+  .rw .act-filter { height: 41px; display: inline-flex; align-items: center; gap: 12px; margin-left: 4px; padding: 0 14px 0 8px; border: 1px solid var(--gray-200); border-radius: 8px; color: var(--gray-600); font-size: 14px; }
+  .rw .act-filter:hover { color: var(--fg); }
+  .rw .act-filter svg.lucide { width: 14px; height: 14px; }
+  .rw .act-list { flex: 1; overflow: auto; padding: 8px 16px 16px; margin: 0; list-style: none; }
+  .rw .act-item { display: grid; grid-template-columns: 20px 1fr; column-gap: 16px; padding: 21px 16px; border-radius: 8px; color: inherit; }
+  .rw a.act-item:hover { background: var(--gray-50); }
+  .rw .act-item .act-ico { grid-row: 1 / 4; align-self: center; display: grid; place-items: center; color: var(--gray-500); }
+  .rw .act-item .act-ico svg.lucide { width: 20px; height: 20px; stroke-width: 1.75; }
+  .rw .act-item .act-ico.blue { color: #4F78E6; } .rw .act-item .act-ico.green { color: var(--green-text); }
+  .rw .act-item .t1 { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--gray-800); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .rw .act-item .t1 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rw .act-item .t1 .dot { width: 8px; height: 8px; background: #5AA6A7; }
+  .rw .act-item .t2 { font-size: 15px; line-height: 20px; margin-top: 8px; color: var(--fg); }
+  .rw .act-item .t3 { font-size: 13px; line-height: 20px; margin-top: 8px; color: var(--gray-500); }
+  .rw .act-item.act-dep .t1 { color: #A9D8BF; } .rw .act-item.act-dep .t2 { color: var(--green-text); }
+  .rw .act-empty { padding: 48px 16px; text-align: center; color: var(--gray-500); }
+  .rw .act-foot { padding: 4px 20px 16px; flex: none; }.rw .act-panel { transform: none; opacity: 1; visibility: visible; transition: none; }
+.rw .proj-body { transition: margin-right .42s var(--ease-spring); }
+@keyframes r-spin { to { transform: rotate(360deg); } }
+.rw .svc-panel { transition: none; }
+
+/* Profile menu (bottom-left avatar), modelled on Railway's account popover */
+.rw .menu.um { padding: 4px; background: var(--bg-dialog); border-color: var(--line-strong); border-radius: 8px; }
+.rw .um-card { margin: 0 0 4px; padding: 22px 12px 16px; border-radius: 6px; background: var(--gray-100); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.rw .um-card .avatar { box-shadow: 0 0 0 2px var(--bg-dialog), 0 0 0 3px var(--line-strong); }
+.rw .um-card b { margin-top: 12px; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--fg); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw .um-card span { font-size: 12px; line-height: 16px; color: var(--gray-500); }
+.rw .menu.um .mi { height: 38px; }
+.rw .menu.um .mi svg.lucide { width: 16px; height: 16px; color: var(--gray-500); }
+.rw .menu.um .mi:hover svg.lucide { color: var(--fg); }
+.rw .um-ws { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw .menu.um .mi svg.um-check { color: var(--accent-text); }
+.rw .menu.um .mi.um-logout { justify-content: flex-end; gap: 8px; color: var(--red-text); }
+.rw .menu.um .mi.um-logout svg.lucide { color: var(--red-text); }
+.rw .menu.um .mi.um-logout:hover { background: var(--red-row); color: var(--red-text); }
+.rw .side-user button[aria-expanded="true"] { background: var(--active); }

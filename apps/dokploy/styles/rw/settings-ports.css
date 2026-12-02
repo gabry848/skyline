@@ -1,0 +1,321 @@
+/* Git providers, registries and notification channel dialogs. */
+.rw .dialog-body.rwsp-scroll {
+	max-height: min(68vh, 680px);
+	overflow-y: auto;
+}
+.rw .rwsp-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 0 16px;
+}
+.rw .rwsp-grid .wide {
+	grid-column: 1 / -1;
+}
+.rw .rwsp-grid .rwx-field .help,
+.rw .rwsp-help {
+	margin: 6px 0 0;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--gray-500);
+}
+.rw .rwsp-help a,
+.rw .rwsp-steps a {
+	color: var(--accent-text);
+}
+.rw .rwsp-help a:hover,
+.rw .rwsp-steps a:hover {
+	text-decoration: underline;
+}
+.rw .rwsp-types {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 8px;
+	margin-bottom: 20px;
+}
+.rw .rwsp-types button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 8px;
+	border: 1px solid var(--gray-200);
+	border-radius: 6px;
+	font-size: 13px;
+	color: var(--gray-600);
+	white-space: nowrap;
+}
+.rw .rwsp-types button.on {
+	color: var(--fg);
+	border-color: #234e93;
+	background: rgba(43, 127, 255, 0.1);
+}
+.rw .rwsp-types button:hover:not(.on) {
+	color: var(--fg);
+}
+.rw .rwsp-ico {
+	width: 36px;
+	height: 36px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border-radius: 8px;
+	background: var(--gray-50);
+	color: var(--fg);
+}
+.rw .rwsp-ico svg {
+	width: 18px;
+	height: 18px;
+}
+.rw .rwsp-row {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 14px 16px;
+	border-top: 1px solid var(--gray-200);
+}
+.rw .rwsp-row:first-child {
+	border-top: 0;
+}
+.rw .rwsp-row .n {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 500;
+	min-width: 0;
+}
+.rw .rwsp-row .d {
+	margin-top: 2px;
+	font-size: 13px;
+	color: var(--gray-500);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rw .rwsp-row .d.mono {
+	font-size: 12px;
+}
+.rw .rwsp-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	padding: 0 6px;
+	border: 1px solid var(--gray-200);
+	border-radius: 4px;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--gray-500);
+	white-space: nowrap;
+}
+.rw .rwsp-tag svg.lucide {
+	width: 12px;
+	height: 12px;
+}
+.rw .rwsp-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	color: var(--gray-500);
+	white-space: nowrap;
+}
+.rw .rwsp-status .dot {
+	width: 8px;
+	height: 8px;
+	background: var(--gray-400);
+}
+.rw .rwsp-status.ok {
+	color: var(--fg);
+}
+.rw .rwsp-status.ok .dot {
+	background: #3fb950;
+}
+.rw .rwsp-status.warn {
+	color: var(--yellow-text);
+}
+.rw .rwsp-status.warn .dot {
+	background: var(--yellow-text);
+}
+.rw .rwsp-status.bad {
+	color: var(--red-text);
+}
+.rw .rwsp-status.bad .dot {
+	background: var(--red);
+}
+.rw .rwsp-setup {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0 0 20px;
+}
+.rw .rwsp-setup .btn svg.lucide {
+	width: 14px;
+	height: 14px;
+	color: var(--gray-500);
+}
+.rw .rwsp-scopes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.rw .rwsp-scopes code {
+	font-size: 12px;
+	line-height: 18px;
+	padding: 1px 6px;
+	border-radius: 4px;
+	background: var(--gray-100);
+	color: var(--gray-600);
+}
+.rw .rwsp-adv {
+	margin-top: 4px;
+}
+.rw .rwsp-adv-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 14px;
+	font-size: 14px;
+	color: var(--gray-600);
+}
+.rw .rwsp-adv-btn:hover {
+	color: var(--fg);
+}
+.rw .rwsp-adv-btn svg.lucide {
+	width: 16px;
+	height: 16px;
+}
+.rw .rwsp-copy {
+	display: flex;
+	gap: 8px;
+}
+.rw .rwsp-copy .input {
+	flex: 1;
+	min-width: 0;
+}
+.rw .rwsp-kv {
+	display: grid;
+	grid-template-columns: 1fr 1fr 34px;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+.rw .rwsp-switch {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 12px;
+	margin-bottom: 18px;
+	border: 1px solid var(--gray-200);
+	border-radius: 6px;
+	font-size: 14px;
+}
+.rw .rwsp-switch .s {
+	display: block;
+	margin-top: 2px;
+	font-size: 13px;
+	color: var(--gray-500);
+}
+.rw .menu .mi .switch {
+	margin-left: auto;
+}
+.rw .menu .mi .rwsp-mi-ico {
+	width: 16px;
+	height: 16px;
+	flex: none;
+	display: grid;
+	place-items: center;
+}
+.rw .menu .mi .rwsp-mi-ico svg {
+	width: 16px;
+	height: 16px;
+}
+@media (max-width: 720px) {
+	.rw .rwsp-grid {
+		grid-template-columns: 1fr;
+	}
+	.rw .rwsp-types {
+		grid-template-columns: repeat(2, 1fr);
+	}
+	.rw .rwsp-row .rwsp-status {
+		display: none;
+	}
+}
+.rw .rwsp-hero {
+	position: relative;
+	height: 140px;
+	margin: 12px 12px 0;
+	border-radius: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	background: #000;
+	overflow: hidden;
+}
+.rw .rwsp-hero canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	image-rendering: pixelated;
+}
+.rw .rwsp-hero-link {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0;
+}
+.rw .rwsp-hero-link .tile {
+	width: 56px;
+	height: 56px;
+	display: grid;
+	place-items: center;
+	border-radius: 12px;
+	background: rgba(12, 12, 14, 0.9);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	color: #fff;
+}
+.rw .rwsp-hero-link .tile svg {
+	width: 28px;
+	height: 28px;
+}
+.rw .rwsp-hero-link .wire {
+	width: 56px;
+	height: 3px;
+	background: repeating-linear-gradient(90deg, #51a2ff 0 6px, transparent 6px 12px);
+	animation: rwsp-wire 1.2s linear infinite;
+	background-size: 12px 3px;
+}
+@keyframes rwsp-wire {
+	to {
+		background-position: 12px 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.rw .rwsp-hero-link .wire {
+		animation: none;
+	}
+}
+.rw .rwsp-seg-sm {
+	display: inline-flex;
+	padding: 2px;
+	border-radius: 8px;
+	border: 1px solid var(--gray-200);
+	flex: none;
+}
+.rw .rwsp-seg-sm button {
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 6px;
+	font-size: 13px;
+	color: var(--gray-600);
+}
+.rw .rwsp-seg-sm button.on {
+	background: var(--gray-100);
+	color: var(--fg);
+}
+.rw .dialog-body.rwsp-empty {
+	padding: 20px 0 0;
+}
+.rw .dialog-foot .eq-btns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }

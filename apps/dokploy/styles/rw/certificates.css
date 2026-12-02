@@ -1,0 +1,52 @@
+/* Workspace › Domains: uploaded certificates and the certificate line on each domain card. */
+.rw .rwws-cert { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--gray-500); }
+.rw .rwws-cert svg.lucide { width: 12px; height: 12px; flex: none; }
+.rw .rwws-cert span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw .rwws-cert.warn { color: var(--yellow-text); }
+.rw .rwws-cert.bad { color: var(--red-text); }
+
+.rw .rwws-cert-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.rw .rwws-cert-head .btn { flex: none; }
+.rw .rwws-cert-head .rwws-desc { margin-top: 6px; max-width: 560px; }
+.rw .rwws-cert-empty { margin-top: 20px; border: 1px dashed var(--gray-200); border-radius: 8px; }
+
+.rw .rwws-crt { position: relative; flex-wrap: wrap; }
+.rw .rwws-crt .mch-main .d { white-space: normal; }
+.rw .rwws-crt-right { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.rw .rwws-crt-st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--green-text); white-space: nowrap; }
+.rw .rwws-crt-st .dot { width: 8px; height: 8px; border-radius: 50%; background: #3FB950; }
+.rw .rwws-crt-st.warn { color: var(--yellow-text); }
+.rw .rwws-crt-st.warn .dot { background: var(--yellow-text); }
+.rw .rwws-crt-st.bad { color: var(--red-text); }
+.rw .rwws-crt-st.bad .dot { background: var(--red); }
+.rw .rwws-crt-uses { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 52px; font-size: 12px; color: var(--gray-500); }
+.rw .rwws-crt-uses .rws-chip { font-weight: 400; background: var(--gray-100); color: var(--gray-700); }
+
+.rw .rwws-pem-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.rw .rwws-pem-head .field-label { margin: 0; }
+.rw .rwws-pem { min-height: 96px; height: 96px; font-size: 12px; line-height: 18px; }
+.rw .rwws-pem.bad { border-color: var(--red-border); box-shadow: 0 0 0 1px var(--red-border); }
+.rw .rwws-crt-prev { margin-top: 16px; border: 1px solid var(--gray-200); border-radius: 8px; overflow: hidden; }
+.rw .rwws-crt-prev > div { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; font-size: 13px; line-height: 20px; color: var(--gray-700); }
+.rw .rwws-crt-prev > div + div { border-top: 1px solid var(--gray-100); }
+.rw .rwws-crt-prev svg.lucide { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--green-text); }
+.rw .rwws-crt-prev .bad, .rw .rwws-crt-prev .bad svg.lucide { color: var(--red-text); }
+.rw .rwws-crt-prev .warn, .rw .rwws-crt-prev .warn svg.lucide { color: var(--yellow-text); }
+.rw .rwws-crt-prev .mono { font-size: 12px; }
+.rw .rwws-crt-foot { margin: 12px 0 0; font-size: 12px; line-height: 18px; color: var(--gray-500); }
+.rw .rwws-crt-foot b { color: var(--gray-700); font-weight: 500; }
+.rw .rwws-crt-p { margin: 0; font-size: 15px; line-height: 22px; color: var(--gray-700); }
+.rw .rwws-crt-list { margin: 12px 0 0; padding: 0; list-style: none; border: 1px solid var(--gray-200); border-radius: 8px; }
+.rw .rwws-crt-list li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-family: var(--mono); font-size: 13px; }
+.rw .rwws-crt-list li + li { border-top: 1px solid var(--gray-100); }
+.rw .rwws-crt-list svg.lucide { width: 14px; height: 14px; color: var(--gray-500); }
+.rw .rwws-crt-dlg { max-height: calc(100vh - 220px); overflow-y: auto; }
+
+@media (max-width: 640px) {
+	/* pages.css gives .rwws-lg grids three columns, which beats the one-column rule in mobile.css */
+	.rw .rwws-lg .rwws-dom-grid { grid-template-columns: minmax(0, 1fr); }
+	.rw .rwws-cert-head { flex-direction: column; gap: 12px; }
+	.rw .rwws-crt .mch-main { flex-basis: calc(100% - 52px); }
+	.rw .rwws-crt-right { margin-left: 52px; }
+	.rw .rwws-crt-uses { padding-left: 0; }
+}

@@ -1,0 +1,40 @@
+Skyline
+Copyright 2026-present gabry848
+
+This product is a derivative work of Dokploy
+(https://github.com/Dokploy/dokploy), forked from upstream version v0.31.4
+(commit 37b34768a00b6fb7b19a0db4dcae64c8fff9dfc8).
+
+Dokploy
+Copyright 2026-present Dokploy Technology, Inc.
+Licensed under the Apache License, Version 2.0.
+
+The original Dokploy license header is kept, unchanged, in LICENSE-DOKPLOY.md.
+
+Changes made in Skyline (see the git history for the full list):
+- removal of Dokploy's previous web interface and of all "/proprietary" code;
+- removal of Dokploy Cloud's analytics (PostHog, OpenPanel, Google Tag Manager, HubSpot) and of
+  its Stripe webhook;
+- a new web interface (apps/dokploy/components/rw, apps/dokploy/pages/{dashboard,project,
+  workspace,account}, apps/dokploy/styles/rw) with its own branding;
+- new API routers (apps/dokploy/server/api/routers/rw*.ts) for buckets, functions,
+  sandboxes, logs, observability and workspace data;
+- engine changes in packages/server (generated wildcard domains, Railpack as default
+  builder, host CPU sampling without iowait, no self-update from Dokploy's published images);
+- a secondary-instance mode (SKYLINE_SECONDARY) in apps/dokploy/server/server.ts;
+- PR Environments (packages/server/src/skyline/pr-*.ts): pull request previews run in a
+  development copy of production, with changes to the GitHub webhook and preview deployments.
+
+Skyline contains no code from Dokploy's "/proprietary" directories, which Dokploy licenses
+under its Source Available License: they were removed, and the parts Skyline needs (the
+audit log) were written from scratch.
+
+The one-click template catalog in apps/dokploy/public/templates is a curated copy of
+Dokploy/templates (https://github.com/Dokploy/templates), MIT License; see the LICENSE and
+NOTICE files in that directory.
+
+"Dokploy" is a trademark of Dokploy Technology, Inc. Skyline is an independent personal
+project: it is not affiliated with, sponsored by or endorsed by Dokploy Technology, Inc.
+
+Third-party components keep their own licenses (see each package in node_modules or
+pnpm-lock.yaml).

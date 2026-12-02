@@ -1,0 +1,10 @@
+Skyline curated template catalog
+================================
+
+The templates in this directory (blueprints/ and meta.json) come from
+Dokploy/templates (https://github.com/Dokploy/templates), which is licensed
+under the MIT License (see LICENSE). They were curated for Skyline: a subset
+was selected and a small number of image tags/names were updated. Template
+descriptions that named Dokploy now name Skyline. All other content is unchanged. Each application remains under its own upstream license.
+
+Source snapshot: Dokploy/templates commit 6313a2e2305b6f1b5e7da6811d3b0ee2fcb3f597 (2026-11-16).

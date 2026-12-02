@@ -1,0 +1,75 @@
+.rw .ws-main { position: relative; }
+
+/* Small screens: the sidebar becomes a drawer, the project rail a bottom bar, panes and pages go full width. */
+.rw .ws-nav-btn, .rw .ws-scrim { display: none; }
+
+@media (max-width: 768px) {
+	.rw .ws { grid-template-columns: 1fr; }
+	.rw .ws .sidebar { position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 60; transform: translateX(-100%); transition: transform .24s var(--ease-out, ease-out); border-right: 1px solid var(--gray-200); }
+	.rw .ws.nav-open .sidebar { transform: none; }
+	.rw .ws.nav-open .ws-scrim { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0,0,0,.5); border: 0; }
+	.rw .ws-nav-btn { display: inline-grid; margin-right: auto; }
+	.rw .ws-header { padding: 0 8px; }
+	.rw .ws-main { margin: 0 4px 4px; }
+
+	.rw .page { padding: 24px 16px 48px; }
+	.rw .page-head { flex-wrap: wrap; }
+	.rw .page-head h1 { flex: 1 0 100%; }
+	.rw .page-head .search { flex: 1; width: auto !important; min-width: 0; }
+	.rw .page-head .btn.primary { flex: none; }
+	.rw .page > .row { flex-wrap: wrap; gap: 8px; }
+	.rw .proj-grid { grid-template-columns: 1fr; }
+	.rw .page > .row [aria-label="Project sort"] { white-space: nowrap; }
+	.rw .rwsb-wrap { width: calc(100% - 32px); padding-top: 24px; }
+	.rw .rwsb-hero { height: auto; min-height: 260px; }
+	.rw .rwsb-hero::before { background: linear-gradient(180deg, rgba(0,0,0,.85) 0%, rgba(0,0,0,.6) 55%, transparent 85%); }
+	.rw .rwsb-hero-body { max-width: none; padding: 20px; padding-bottom: 96px; }
+	.rw .rwsb-stats { gap: 20px; }
+	.rw .rwsb-hero.rwtp-hero { min-height: 0; height: 150px; }
+	.rw .rwtp-hero .rwsb-hero-body { padding-bottom: 20px; }
+	.rw .rwsb-head:has(.rwtp-search) { flex-wrap: wrap; height: auto; }
+	.rw .rwtp-search { width: 100%; }
+	.rw .rwsb-cards, .rw .rwws-tp-grid, .rw .rwws-dom-grid { grid-template-columns: minmax(0, 1fr); }
+	.rw .proj-row > b { width: auto !important; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rw .proj-row > span:last-child { display: none; }
+
+	.rw .rwws-wsp { padding: 24px 16px 48px; }
+	.rw .rwac-acct { grid-template-columns: 1fr; gap: 24px; padding: 24px 16px 64px; }
+	.rw .rwac-nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+	.rw .rwac-nav a { flex: none; }
+
+	.rw .proj { grid-template-columns: 1fr; grid-template-rows: 56px 1fr 56px; }
+	.rw .proj-top { grid-column: 1; padding: 8px; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+	.rw .proj-top .logo-mark { margin-right: 8px; }
+	.rw .proj-top .v-sep { display: none; }
+	.rw .proj-top .crumb { flex: none; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rw .proj-top .status-pill { display: none; }
+	.rw .rail { grid-row: 3; flex-direction: row; justify-content: space-around; padding: 8px; }
+	.rw .rail > div[style] { margin-top: 0 !important; }
+	.rw .rail a[data-tip]::after, .rw .rail a[data-tip]::before { display: none; }
+	.rw .proj-body { grid-row: 2; margin: 0 4px; }
+	.rw .proj.activity-open .proj-body { margin-right: 4px; }
+	.rw .act-panel { left: 8px; right: 8px; width: auto; bottom: 64px; }
+
+	.rw .svc-panel, .rw .dp-panel { top: 0; width: 100%; min-width: 0; border-top-left-radius: 0; border-left: 0; }
+	.rw .svc-panel-head { padding: 16px 16px 0; }
+	.rw .svc-panel-title { margin-bottom: 12px; }
+	.rw .svc-panel-title h1 { font-size: 20px; line-height: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.rw .svc-panel-head .tabs, .rw .svc-panel-head [role="tablist"] { overflow-x: auto; scrollbar-width: none; }
+	.rw .svc-panel-body { padding: 16px; }
+	.rw .rws-root { margin: -16px; }
+	.rw .rws-wrap { grid-template-columns: minmax(0, 1fr); padding-left: 24px; }
+	.rw .rws-wrap > :nth-child(2) { display: none; }
+	.rw .rws-filter { padding: 12px 16px; top: -16px; }
+	.rw .rws-sec { padding: 0 8px 0 32px; }
+
+	.rw .rwps-body { flex-direction: column; }
+	.rw .rwps-nav { width: auto; flex-direction: row; padding: 12px 8px 0; gap: 0; overflow-x: auto; scrollbar-width: none; }
+	.rw .rwps-nav a { flex: none; font-size: 14px; gap: 8px; }
+	.rw .rwps-main { padding: 24px 16px 64px; }
+	.rw .rwps-head { padding-left: 16px !important; padding-right: 16px !important; }
+
+	.rw .dialog, .rw .dialog.wide, .rw .dialog.xl { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; }
+	.rw .palette { width: calc(100vw - 16px); }
+	.rw .menu.open { max-width: calc(100vw - 16px); }
+}
