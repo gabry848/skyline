@@ -185,10 +185,14 @@ fi
 docker image prune -f >/dev/null 2>&1 || true
 
 addr="$(docker info --format '{{.Swarm.NodeAddr}}')"
+# On cloud VMs the Swarm address is private; the public one is what a browser elsewhere needs.
+public_addr="$(curl -4 -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)"
+url="http://${public_addr:-$addr}:3000"
+[ -z "$public_addr" ] || [ "$public_addr" = "$addr" ] || url="$url (from the server's own network: http://$addr:3000)"
 log "Skyline $REV is running"
 if [ -n "${SKYLINE_URL:-}" ]; then
-	echo "Dashboard: $SKYLINE_URL (until its domain is set in Workspace > Domains, use http://$addr:3000)"
+	echo "Dashboard: $SKYLINE_URL, once its domain is set in Workspace > Domains; until then $url"
 else
-	echo "Dashboard: http://$addr:3000"
+	echo "Dashboard: $url"
 fi
 echo "Create the owner account there, then set the dashboard domain in Workspace > Domains."
