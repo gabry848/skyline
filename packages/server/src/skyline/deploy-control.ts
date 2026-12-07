@@ -6,6 +6,7 @@ import { db } from "../db";
 import { deployments } from "../db/schema";
 import { ExecError } from "../utils/process/ExecError";
 import { execAsyncRemote } from "../utils/process/execAsync";
+import { isLongCommand, writeCommandFile } from "../utils/process/long-command";
 import { appendStep } from "./deploy-steps";
 
 /**
@@ -39,8 +40,9 @@ export const runBuild = async (deploymentId: string, command: string, serverId?:
 		await execAsyncRemote(serverId, command);
 		return;
 	}
+	const file = isLongCommand(command) ? await writeCommandFile(command) : null;
 	await new Promise<void>((resolve, reject) => {
-		const child = spawn("/bin/sh", ["-c", command], { detached: true, stdio: ["ignore", "ignore", "pipe"] });
+		const child = spawn("/bin/sh", ["-c", file?.command ?? command], { detached: true, stdio: ["ignore", "ignore", "pipe"] });
 		const build: RunningBuild = { child };
 		state.running.set(deploymentId, build);
 		let stderr = "";
@@ -63,7 +65,7 @@ export const runBuild = async (deploymentId: string, command: string, serverId?:
 				}),
 			);
 		});
-	});
+	}).finally(() => file?.cleanup());
 };
 
 /** Stops the step running now for this deployment. False when none is running in this process. */
