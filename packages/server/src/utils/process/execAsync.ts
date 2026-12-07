@@ -3,6 +3,7 @@ import util from "node:util";
 import { findServerById } from "@skyline/server/services/server";
 import { Client } from "ssh2";
 import { ExecError } from "./ExecError";
+import { isLongCommand, REMOTE_STDIN_RUNNER, writeCommandFile } from "./long-command";
 
 // ~2 min without replies before a silent host is treated as dead.
 export const sshKeepalive = { keepaliveInterval: 15_000, keepaliveCountMax: 8 };
@@ -39,8 +40,10 @@ export const execAsync = async (
 		maxBuffer?: number;
 	},
 ): Promise<{ stdout: string; stderr: string }> => {
+	const file = isLongCommand(command) ? await writeCommandFile(command) : null;
+	const run = file?.command ?? command;
 	try {
-		const result = await execAsyncBase(command, options);
+		const result = await execAsyncBase(run, options);
 		return {
 			stdout: result.stdout.toString(),
 			stderr: result.stderr.toString(),
@@ -55,7 +58,7 @@ export const execAsync = async (
 			const stderr = error.stderr?.toString() || "";
 
 			throw new ExecError(
-				`Command execution failed: ${withoutCommand(error.message, command)}`,
+				`Command execution failed: ${withoutCommand(error.message, run)}`,
 				{
 					command,
 					stdout,
@@ -66,6 +69,8 @@ export const execAsync = async (
 			);
 		}
 		throw error;
+	} finally {
+		await file?.cleanup();
 	}
 };
 
@@ -74,20 +79,35 @@ interface ExecOptions {
 	env?: NodeJS.ProcessEnv;
 }
 
-export const execAsyncStream = (
+export const execAsyncStream = async (
 	command: string,
 	onData?: (data: string) => void,
 	options: ExecOptions = {},
+): Promise<{ stdout: string; stderr: string }> => {
+	const file = isLongCommand(command) ? await writeCommandFile(command) : null;
+	const run = file?.command ?? command;
+	try {
+		return await execStream(run, command, onData, options);
+	} finally {
+		await file?.cleanup();
+	}
+};
+
+const execStream = (
+	run: string,
+	command: string,
+	onData: ((data: string) => void) | undefined,
+	options: ExecOptions,
 ): Promise<{ stdout: string; stderr: string }> => {
 	return new Promise((resolve, reject) => {
 		let stdoutComplete = "";
 		let stderrComplete = "";
 
-		const childProcess = exec(command, options, (error) => {
+		const childProcess = exec(run, options, (error) => {
 			if (error) {
 				reject(
 					new ExecError(
-						`Command execution failed: ${withoutCommand(error.message, command)}`,
+						`Command execution failed: ${withoutCommand(error.message, run)}`,
 						{
 							command,
 							stdout: stdoutComplete,
@@ -188,7 +208,10 @@ export const execAsyncRemote = async (
 		sleep(1000);
 		conn
 			.once("ready", () => {
-				conn.exec(command, (err, stream) => {
+				// Callers that pass `input` keep stdin for it; their commands are short.
+				const viaStdin = input === undefined && isLongCommand(command);
+				const stdin = viaStdin ? command : input;
+				conn.exec(viaStdin ? REMOTE_STDIN_RUNNER : command, (err, stream) => {
 					if (err) {
 						onData?.(err.message);
 						reject(
@@ -228,12 +251,12 @@ export const execAsyncRemote = async (
 							stderr += data.toString();
 							onData?.(data.toString());
 						});
-					if (input !== undefined) {
+					if (stdin !== undefined) {
 						stream.on("error", (error: Error) => {
 							conn.end();
 							reject(error);
 						});
-						stream.end(input);
+						stream.end(stdin);
 					}
 				});
 			})
