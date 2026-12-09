@@ -75,7 +75,7 @@
 		"@octokit/webhooks": "^13.9.0",
 		"@react-email/components": "^1.0.12",
 		"@skyline/server": "workspace:*",
-		"@stepperize/react": "4.0.1",
+		"@stepperize/react": "9.2.0",
 		"@stripe/stripe-js": "4.8.0",
 		"@tailwindcss/typography": "0.5.16",
 		"@tanstack/react-query": "^5.90.21",
