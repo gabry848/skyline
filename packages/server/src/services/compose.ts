@@ -512,7 +512,7 @@ export const startCompose = async (composeId: string) => {
 		});
 	} catch (error) {
 		await updateCompose(composeId, {
-			composeStatus: "idle",
+			composeStatus: compose.composeStatus,
 		});
 		throw error;
 	}
@@ -520,7 +520,14 @@ export const startCompose = async (composeId: string) => {
 	return true;
 };
 
-export const stopCompose = async (composeId: string) => {
+// Unlike `docker stack rm`, this keeps the services, and with them the proof that their volumes are in use.
+// Global services cannot be scaled.
+const scaleDownStackCommand = (appName: string) => `
+for service in $(docker stack services ${quote([appName])} --format '{{.Name}}'); do
+    docker service scale --detach "$service=0" 2>/dev/null || docker service rm "$service" || exit 1
+done`;
+
+export const stopCompose = async (composeId: string, { keepStack = false } = {}) => {
 	const compose = await findComposeById(composeId);
 	try {
 		const { COMPOSE_PATH } = paths(!!compose.serverId);
@@ -543,13 +550,11 @@ export const stopCompose = async (composeId: string) => {
 		}
 
 		if (compose.composeType === "stack") {
+			const command = keepStack ? scaleDownStackCommand(compose.appName) : `docker stack rm ${compose.appName}`;
 			if (compose.serverId) {
-				await execAsyncRemote(
-					compose.serverId,
-					`docker stack rm ${compose.appName}`,
-				);
+				await execAsyncRemote(compose.serverId, command);
 			} else {
-				await execAsync(`docker stack rm ${compose.appName}`);
+				await execAsync(command);
 			}
 		}
 

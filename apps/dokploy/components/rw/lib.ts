@@ -53,19 +53,27 @@ export function fmtDate(iso?: string | Date | null) {
 	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export type RwStatus = "online" | "deploying" | "crashed" | "offline";
+export type RwStatus = "online" | "deploying" | "crashed" | "stopped" | "offline";
 export function statusOf(s: string | null | undefined): RwStatus {
 	if (s === "done") return "online";
 	if (s === "running") return "deploying";
 	if (s === "error") return "crashed";
+	if (s === "stopped") return "stopped";
 	return "offline";
 }
 export const STATUS_LABEL: Record<RwStatus, string> = {
 	online: "Online",
 	deploying: "Deploying",
 	crashed: "Crashed",
+	stopped: "Stopped",
 	offline: "Offline",
 };
+
+type PowerState = Pick<CanvasService, "status"> & { lastDeployment: { status: string | null } | null };
+const isDeploying = (s: PowerState) => s.status === "running" || s.lastDeployment?.status === "running";
+export const canStop = (s: PowerState) => !isDeploying(s) && (s.status === "done" || s.status === "error");
+/** Also a service that is offline after having been deployed, e.g. when Skyline restarted during its deploy. */
+export const canStart = (s: PowerState) => !isDeploying(s) && (s.status === "stopped" || (s.status === "idle" && !!s.lastDeployment));
 
 const DB_ICON: Partial<Record<ServiceType, string>> = {
 	postgres: "postgresql",

@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 			apps.filter((app) => (app.branch ?? base) === base),
 	),
 	startPullRequestResets: vi.fn(async () => new Map()),
+	deferDeployWhileStopped: vi.fn(async () => false),
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -84,6 +85,7 @@ vi.mock("@skyline/server", () => ({
 vi.mock("@skyline/server/skyline", () => ({
 	selectPullRequestApplications: mocks.selectPullRequestApplications,
 	startPullRequestResets: mocks.startPullRequestResets,
+	deferDeployWhileStopped: mocks.deferDeployWhileStopped,
 }));
 
 vi.mock("@octokit/webhooks", () => ({
@@ -233,6 +235,15 @@ describe("GitHub app webhook auto-deploy", () => {
 		);
 		expect(res.status).toHaveBeenCalledWith(200);
 		expect(res.json).toHaveBeenCalledWith({ message: "Deployed 1 apps" });
+	});
+
+	it("leaves a stopped service stopped and remembers the push", async () => {
+		mocks.deferDeployWhileStopped.mockResolvedValueOnce(true);
+
+		await handler(createPushRequest("main", { name: "agentHits" }), createResponse());
+
+		expect(mocks.deferDeployWhileStopped).toHaveBeenCalledWith("application", "application-id", "deploy");
+		expect(mocks.queueAdd).not.toHaveBeenCalled();
 	});
 
 	it("matches compose push events using repository owner login fallback", async () => {

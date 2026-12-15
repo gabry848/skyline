@@ -5,6 +5,7 @@ import {
 	shouldDeploy,
 } from "@skyline/server";
 import { db } from "@skyline/server/db";
+import { deferDeployWhileStopped } from "@skyline/server/skyline";
 import { eq } from "drizzle-orm";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { applications } from "@/server/db/schema";
@@ -283,6 +284,11 @@ export default async function handler(
 				server: !!application.serverId,
 				serverId: application.serverId ?? undefined,
 			};
+
+			if (await deferDeployWhileStopped("application", application.applicationId, "deploy")) {
+				res.status(200).json({ message: "The service is stopped: it will deploy when it starts" });
+				return;
+			}
 
 			if (IS_CLOUD && application.serverId) {
 				deploy(jobData).catch((error) => {

@@ -1,11 +1,13 @@
 import {
 	CircleAlert,
+	CirclePause,
 	Database,
 	Grip,
 	HardDrive,
 	Layers,
 	Maximize,
 	Minus,
+	Play,
 	Plus,
 	Redo2,
 	Undo2,
@@ -13,7 +15,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/utils/api";
-import { type CanvasService, cx, type IconSource, iconFor, STATUS_LABEL, statusOf } from "../lib";
+import { ago, type CanvasService, cx, type IconSource, iconFor, STATUS_LABEL, statusOf } from "../lib";
 import { pixelArt } from "../pixel-art";
 import { Menu } from "../ui";
 import { AddPalette, ADD_ROOT } from "./add-palette";
@@ -32,6 +34,7 @@ import { type CardActions, CanvasLinks, CanvasMenu, type CanvasMenuTarget, LAYER
 import { useProject } from "./context";
 import { CreateDialogs } from "./create-dialogs";
 import { useServiceIcon } from "./service-icon";
+import { useServicePower } from "./service-power";
 import { deletionId, StagedBar, useStaged, useStageDelete, useStageNewService } from "./staged";
 
 const clampZoom = (z: number) => Math.min(2, Math.max(0.25, z));
@@ -440,6 +443,7 @@ export function ProjectCanvas() {
 	const empty = canvas && !services.length;
 
 	const serviceIcon = useServiceIcon();
+	const power = useServicePower();
 	const changeGroups = (next: CanvasGroup[], label: string) => {
 		const before = groupsRef.current;
 		saveGroups(next);
@@ -572,6 +576,8 @@ export function ProjectCanvas() {
 						const key = `${s.type}:${s.id}`;
 						const p = posOf(key);
 						const st = statusOf(s.lastDeployment?.status === "running" ? "running" : s.status);
+						const busy = power.busyOf(s);
+						const stopped = st === "stopped" && !busy;
 						const dom = s.domains[0];
 						// a staged deletion leaves the card in place, faded and inert, until Deploy
 						const del = deleting(key);
@@ -583,7 +589,7 @@ export function ProjectCanvas() {
 									data-svc={key}
 									data-h={heightOf(s)}
 									data-deleted={del || undefined}
-									className={cx("svc-card", s.volumes.length > 0 && "has-volume", selected === key && "selected", del && "deleted")}
+									className={cx("svc-card", s.volumes.length > 0 && "has-volume", selected === key && "selected", stopped && "stopped", del && "deleted")}
 									style={{ left: p.x, top: p.y }}
 									onClick={(e) => {
 										e.preventDefault();
@@ -597,6 +603,25 @@ export function ProjectCanvas() {
 									</div>
 									{del ? (
 										<div className="svc-status removed"><CircleAlert className="lucide" />Service will be deleted</div>
+									) : busy ? (
+										<div className="svc-status deploying"><span className="dot blue" style={{ margin: "0 5px" }} />{busy === "starting" ? "Starting" : "Stopping"}</div>
+									) : stopped ? (
+										<>
+											<div className="svc-status muted"><CirclePause className="lucide" />Stopped{s.stoppedAt && ` · ${ago(s.stoppedAt)}`}</div>
+											<button
+												type="button"
+												className="svc-start"
+												aria-label={`Start ${s.name}`}
+												title={`Start ${s.name}`}
+												onClick={(e) => {
+													e.preventDefault();
+													e.stopPropagation();
+													void power.start(s);
+												}}
+											>
+												<Play className="lucide" />
+											</button>
+										</>
 									) : (
 										<div className={cx("svc-status", st === "crashed" && "crashed", st === "offline" && "muted", (st === "deploying" || s.lastDeployment?.status === "running") && "deploying")}>
 											{st === "online" ? <span className="ring-dot" /> : <span className={cx("dot", st === "deploying" ? "blue" : st === "crashed" ? "red" : "gray")} style={{ margin: "0 5px" }} />}
@@ -613,7 +638,7 @@ export function ProjectCanvas() {
 										data-vi={i}
 										data-mount={v.mountId}
 										data-deleted={del || undefined}
-										className={cx("vol-row", route.pane.kind === "volume" && route.pane.mountId === v.mountId && "selected", del && "deleted")}
+										className={cx("vol-row", route.pane.kind === "volume" && route.pane.mountId === v.mountId && "selected", stopped && "stopped", del && "deleted")}
 										style={{ left: p.x, top: p.y + CARD_H + i * VOL_H }}
 										onClick={(e) => {
 											e.preventDefault();

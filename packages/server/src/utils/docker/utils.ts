@@ -194,12 +194,48 @@ else
 fi
 `;
 
+// Stopping a Swarm service removes its containers, so its image looks unused; a placeholder container holds it
+// during the prune, otherwise starting the service again would need a new build.
+const keepStoppedImages = (command: string) => `
+held=""
+for image in $(docker service ls --format '{{.Replicas}} {{.Image}}' 2>/dev/null | awk '$1 ~ /\\/0$/ { print $2 }' | sort -u); do
+    id=$(docker container create --pull never "$image" true 2>/dev/null) && held="$held $id"
+done
+${command}
+pruned=$?
+[ -z "$held" ] || docker container rm $held > /dev/null
+[ "$pruned" -eq 0 ] || exit "$pruned"
+`;
+
+const VOLUMES_FORMAT = "{{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{{println .Source}}{{end}}";
+
+// `docker volume prune --all` without the volumes of stopped Swarm services, which no container uses.
+const pruneVolumes = `
+services=$(docker service ls -q 2>/dev/null) || [ "$(docker info --format '{{.Swarm.ControlAvailable}}')" = false ] || exit 1
+keep=""
+if [ -n "$services" ]; then
+    keep=$(docker service inspect --format '${VOLUMES_FORMAT}' $services) || exit 1
+fi
+for volume in $(docker volume ls -q --filter dangling=true); do
+    printf '%s\\n' "$keep" | grep -qxF -e "$volume" || docker volume rm "$volume"
+done
+`;
+
+/** Volumes of this machine's Swarm services, stopped ones included; the volume cleanup keeps them. */
+export const getSwarmVolumes = async () => {
+	const { stdout } = await execAsync(`docker service ls -q | xargs docker service inspect --format '${VOLUMES_FORMAT}' 2>/dev/null || true`);
+	return [...new Set(stdout.split("\n").filter(Boolean))];
+};
+
+// Stopped compose services keep their containers, and with them their images and volumes.
+const KEEP_COMPOSE = "--filter label!=com.docker.compose.project";
+
 const cleanupCommands = {
-	containers: skipIfTraefikStopped("docker container prune --force"),
-	images: "docker image prune --all --force --filter until=72h",
-	volumes: "docker volume prune --all --force",
+	containers: skipIfTraefikStopped(`docker container prune --force ${KEEP_COMPOSE}`),
+	images: keepStoppedImages("docker image prune --all --force --filter until=72h"),
+	volumes: pruneVolumes,
 	builders: "docker builder prune --all --force --filter until=72h",
-	system: skipIfTraefikStopped("docker system prune --all --force --filter until=72h"),
+	system: keepStoppedImages(skipIfTraefikStopped(`docker system prune --all --force --filter until=72h ${KEEP_COMPOSE}`)),
 };
 
 export const cleanupContainers = async (serverId?: string) => {
@@ -414,7 +450,7 @@ export const cleanupSelected = async (sel: CleanupSelection, serverId?: string) 
 	const hours = Math.max(1, Math.round(sel.olderThanHours));
 	const commands: [string, string][] = [];
 	if (sel.containers) commands.push(["containers", cleanupCommands.containers]);
-	if (sel.images) commands.push(["images", `docker image prune --all --force --filter until=${hours}h`]);
+	if (sel.images) commands.push(["images", keepStoppedImages(`docker image prune --all --force --filter until=${hours}h`)]);
 	if (sel.builder) commands.push(["builders", `docker builder prune --all --force --filter until=${hours}h`]);
 	if (sel.volumes) commands.push(["volumes", cleanupCommands.volumes]);
 	const failed: string[] = [];

@@ -1,21 +1,16 @@
 import { findApplicationById, findComposeById, findDeploymentById, updateApplicationStatus, updateCompose } from "@skyline/server";
 import { checkServicePermissionAndAccess } from "@skyline/server/services/permission";
-import { requestStop, settleStoppedDeployment, stopBuild } from "@skyline/server/skyline";
+import { deferDeployWhileStopped, requestStop, settleStoppedDeployment, STOPPABLE_TYPES, stopBuild } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure } from "@/server/api/trpc";
 import { audit } from "@/server/api/utils/audit";
 import { getPartition } from "@/server/queues/in-memory-queue";
-import type { DeploymentJob } from "@/server/queues/queue-types";
 import { myQueue } from "@/server/queues/queueSetup";
+import { ownsJob as owns } from "@/server/queues/service-power";
 
 const service = z.object({ type: z.enum(["application", "compose"]), id: z.string().min(1) });
 type Service = z.infer<typeof service>;
-
-const owns = (s: Service) => (data: DeploymentJob) =>
-	s.type === "compose"
-		? data.applicationType === "compose" && data.composeId === s.id
-		: data.applicationType === "application" && data.applicationId === s.id;
 
 const jobsWithState = async () => {
 	const jobs = await myQueue.getJobs();
@@ -29,6 +24,17 @@ const buildServerOf = async (s: Service) => {
 };
 
 export const rwDeployProcedures = {
+	/**
+	 * For the redeploy that follows a settings change: a stopped service stays stopped and takes the change
+	 * when it starts. `deferred` is false when the service is not stopped and the caller should redeploy it.
+	 */
+	deferRedeploy: protectedProcedure
+		.input(z.object({ type: z.enum(STOPPABLE_TYPES), id: z.string().min(1) }))
+		.mutation(async ({ ctx, input }) => {
+			await checkServicePermissionAndAccess(ctx, input.id, { deployment: ["create"] });
+			return { deferred: await deferDeployWhileStopped(input.type, input.id, "redeploy") };
+		}),
+
 	/**
 	 * The service's deploys waiting in the queue. The queue builds one service at a time per server,
 	 * so `ahead` counts the jobs running or waiting before each one on the same server.

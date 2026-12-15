@@ -31,6 +31,7 @@ import {
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, deferDeployWhileStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { quote } from "shell-quote";
@@ -149,14 +150,10 @@ export const mongoRouter = createTRPCRouter({
 			});
 			const service = await findMongoById(input.mongoId);
 
-			if (service.serverId) {
-				await startServiceRemote(service.serverId, service.appName);
-			} else {
-				await startService(service.appName);
+			if (await startSwarmService("mongo", { ...service, id: input.mongoId })) {
+				await deployMongo(input.mongoId);
+				await clearServiceStopped("mongo", input.mongoId);
 			}
-			await updateMongoById(input.mongoId, {
-				applicationStatus: "done",
-			});
 
 			await audit(ctx, {
 				action: "start",
@@ -174,14 +171,7 @@ export const mongoRouter = createTRPCRouter({
 			});
 			const mongo = await findMongoById(input.mongoId);
 
-			if (mongo.serverId) {
-				await stopServiceRemote(mongo.serverId, mongo.appName);
-			} else {
-				await stopService(mongo.appName);
-			}
-			await updateMongoById(input.mongoId, {
-				applicationStatus: "idle",
-			});
+			await stopSwarmService("mongo", { ...mongo, id: input.mongoId });
 
 			await audit(ctx, {
 				action: "stop",
@@ -215,7 +205,9 @@ export const mongoRouter = createTRPCRouter({
 			await updateMongoById(input.mongoId, {
 				externalPort: input.externalPort,
 			});
-			await deployMongo(input.mongoId);
+			if (!(await deferDeployWhileStopped("mongo", input.mongoId, "redeploy"))) {
+				await deployMongo(input.mongoId);
+			}
 			await audit(ctx, {
 				action: "update",
 				resourceType: "service",

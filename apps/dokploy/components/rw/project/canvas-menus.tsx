@@ -1,9 +1,10 @@
-import { BarChart3, Braces, Check, ChevronRight, Copy, Group as GroupIcon, ImageUp, Network, Plus, X, Settings2, SlidersHorizontal, Spline, Trash2, Zap } from "lucide-react";
+import { BarChart3, Braces, Check, ChevronRight, CirclePause, Copy, Group as GroupIcon, ImageUp, Network, Play, Plus, X, Settings2, SlidersHorizontal, Spline, Trash2, Zap } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { api } from "@/utils/api";
-import { type CanvasService, cx, isDatabase } from "../lib";
+import { type CanvasService, canStart, canStop, cx, isDatabase } from "../lib";
 import { useProject } from "./context";
 import type { CanvasGroup } from "./canvas-groups";
+import { useServicePower } from "./service-power";
 
 export type CanvasMenuTarget = { x: number; y: number } & ({ kind: "service"; key: string } | { kind: "volume"; mountId: string });
 
@@ -38,9 +39,10 @@ export type CardActions = {
 
 export function CanvasMenu({ target, onClose, actions }: { target: CanvasMenuTarget; onClose: () => void; actions: CardActions }) {
 	const { services, go } = useProject();
+	const power = useServicePower();
 	const ref = useOutside(onClose);
 	const [sub, setSub] = useState<"config" | "group" | null>(null);
-	const style: CSSProperties = { left: Math.min(target.x, window.innerWidth - 240), top: Math.min(target.y, window.innerHeight - 360), width: 220 };
+	const style: CSSProperties = { left: Math.min(target.x, window.innerWidth - 240), top: Math.min(target.y, window.innerHeight - 400), width: 220 };
 	const nav = (path: string) => {
 		onClose();
 		go(path);
@@ -124,6 +126,12 @@ export function CanvasMenu({ target, onClose, actions }: { target: CanvasMenuTar
 			<button type="button" className="mi" onClick={() => { onClose(); actions.onIcon(s); }}><ImageUp className="lucide" />Change Icon</button>
 			<button type="button" className="mi" onClick={() => { onClose(); actions.onDuplicate(s); }}><Copy className="lucide" />Duplicate</button>
 			<div className="msep" />
+			{!power.busyOf(s) && canStart(s) && (
+				<button type="button" className="mi" onClick={() => { onClose(); void power.start(s); }}><Play className="lucide" />Start Service</button>
+			)}
+			{!power.busyOf(s) && canStop(s) && (
+				<button type="button" className="mi" onClick={() => { onClose(); power.askStop(s); }}><CirclePause className="lucide" />Stop Service</button>
+			)}
 			<button type="button" className="mi danger" onClick={remove}><Trash2 className="lucide" />Delete Service</button>
 		</div>
 	);

@@ -1,4 +1,4 @@
-import { ExecError, execAsync, listContainerFiles } from "@skyline/server";
+import { ExecError, execAsync, getSwarmVolumes, listContainerFiles } from "@skyline/server";
 import { getDockerCleanupState, setDockerCleanup } from "@skyline/server/skyline/docker-cleanup";
 import { quote } from "shell-quote";
 import { z } from "zod";
@@ -77,6 +77,9 @@ export const rwDockerProcedures = {
 				mounts: r.Mounts ? r.Mounts.split(",").filter(Boolean) : [],
 			}));
 	}),
+
+	/** Volumes the cleanup keeps even without a container, as those of stopped services. */
+	serviceVolumes: withPermission("docker", "read").query(() => getSwarmVolumes()),
 
 	/** A folder of a container with sizes and modification times, falling back to names only. */
 	containerFolder: withPermission("docker", "read")

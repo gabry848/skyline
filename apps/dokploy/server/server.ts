@@ -100,6 +100,10 @@ void app.prepare().then(async () => {
 			await initCronJobs();
 			await initSchedules();
 			await initCancelDeployments();
+			const { keepStoppedComposesDown } = await import("@skyline/server/skyline");
+			await keepStoppedComposesDown().catch((error) => {
+				console.error("Failed to check the stopped compose services:", error);
+			});
 			await initVolumeBackupsCronJobs();
 			await sendDokployRestartNotifications();
 		}

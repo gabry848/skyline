@@ -13,6 +13,7 @@ interface Props {
 		| "done"
 		| "idle"
 		| "cancelled"
+		| "stopped"
 		| undefined
 		| null;
 	className?: string;
@@ -41,7 +42,7 @@ export const StatusTooltip = ({ status, className }: Props) => {
 							className={cn("size-3.5 rounded-full bg-green-500", className)}
 						/>
 					)}
-					{status === "cancelled" && (
+					{(status === "cancelled" || status === "stopped") && (
 						<div
 							className={cn(
 								"size-3.5 rounded-full bg-muted-foreground",
@@ -62,6 +63,7 @@ export const StatusTooltip = ({ status, className }: Props) => {
 						{status === "done" && "Done"}
 						{status === "running" && "Running"}
 						{status === "cancelled" && "Cancelled"}
+						{status === "stopped" && "Stopped"}
 					</span>
 				</TooltipContent>
 			</Tooltip>

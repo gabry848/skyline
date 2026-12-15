@@ -216,7 +216,9 @@ function Checks({
 					"Deployment Online",
 					online
 						? "This service has an active deployment."
-						: "This service does not have an active deployment.",
+						: s.status === "stopped"
+							? "This service is stopped. Start it to use the database."
+							: "This service does not have an active deployment.",
 				)}
 				{item(
 					vars,

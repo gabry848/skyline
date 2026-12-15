@@ -239,18 +239,18 @@ export function registerSkylineTools(server: McpServer, api: SkylineApi, log?: C
 		(a) => run(async () => setBuilder(api, (await svc(a)).service, a.builder, { skipDeploy: a.skip_deploy })),
 	);
 
-	tool("start_service", { description: "Start a stopped service", inputSchema: z.object(serviceScope), annotations: write }, (a) =>
+	tool("start_service", { description: "Start a stopped service, deploying the changes that arrived while it was stopped", inputSchema: z.object(serviceScope), annotations: write }, (a) =>
 		run(async () => {
 			const { service } = await svc(a);
 			await startService(api, service);
-			return `${service.name} started`;
+			return service.status === "stopped" ? `${service.name} is starting. If something changed while it was stopped, it deploys first: follow it with list_deployments.` : `${service.name} started`;
 		}),
 	);
 
-	tool("stop_service", { description: "Stop a service; it stays offline until started", inputSchema: z.object({ ...serviceScope, confirm }), annotations: destroy }, (a) =>
+	tool("stop_service", { description: "Stop a service to free its resources. Nothing is deleted; pushes and settings changes wait until start_service", inputSchema: z.object({ ...serviceScope, confirm }), annotations: destroy }, (a) =>
 		run(async () => {
 			const { service } = await svc(a);
-			if (!a.confirm) return preview(`Stop ${service.name}: it goes offline until it is started again.`, false);
+			if (!a.confirm) return preview(`Stop ${service.name}: it goes offline until it is started again. Its deployment, variables and volumes are kept.`, false);
 			await stopService(api, service);
 			return `${service.name} stopped`;
 		}),

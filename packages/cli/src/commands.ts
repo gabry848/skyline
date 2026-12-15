@@ -36,6 +36,7 @@ import {
 	type SkylineApi,
 	searchTemplates,
 	setVariables,
+	startService,
 	stopService,
 	whoami,
 } from "@skyline/server/skyline/ops";
@@ -354,13 +355,21 @@ export function registerCommands(program: Command) {
 		});
 
 	scopeOptions(program.command("down"))
-		.description("Stop the service; it stays offline until redeployed or restarted")
+		.description("Stop the service; it stays offline, with its data, until started or redeployed")
 		.action(async (_o, cmd: Command) => {
 			const out = outOf(cmd);
 			const { api, service } = await withService(cmd);
 			await confirm(out, `Stop ${service.name}?`);
 			await stopService(api, service);
 			print(out, `Stopped ${service.name}`, { stopped: service.name });
+		});
+
+	scopeOptions(program.command("start"))
+		.description("Start a stopped service, deploying the changes that arrived while it was stopped")
+		.action(async (_o, cmd: Command) => {
+			const { api, service } = await withService(cmd);
+			await startService(api, service);
+			print(outOf(cmd), `Started ${service.name}`, { started: service.name });
 		});
 
 	scopeOptions(program.command("logs"))

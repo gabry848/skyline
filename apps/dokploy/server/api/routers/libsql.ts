@@ -25,6 +25,7 @@ import {
 	checkServiceAccess,
 	checkServicePermissionAndAccess,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, deferDeployWhileStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -131,14 +132,10 @@ export const libsqlRouter = createTRPCRouter({
 			});
 			const libsql = await findLibsqlById(input.libsqlId);
 
-			if (libsql.serverId) {
-				await startServiceRemote(libsql.serverId, libsql.appName);
-			} else {
-				await startService(libsql.appName);
+			if (await startSwarmService("libsql", { ...libsql, id: input.libsqlId })) {
+				await deployLibsql(input.libsqlId);
+				await clearServiceStopped("libsql", input.libsqlId);
 			}
-			await updateLibsqlById(input.libsqlId, {
-				applicationStatus: "done",
-			});
 
 			await audit(ctx, {
 				action: "start",
@@ -156,14 +153,7 @@ export const libsqlRouter = createTRPCRouter({
 			});
 			const libsql = await findLibsqlById(input.libsqlId);
 
-			if (libsql.serverId) {
-				await stopServiceRemote(libsql.serverId, libsql.appName);
-			} else {
-				await stopService(libsql.appName);
-			}
-			await updateLibsqlById(input.libsqlId, {
-				applicationStatus: "idle",
-			});
+			await stopSwarmService("libsql", { ...libsql, id: input.libsqlId });
 
 			await audit(ctx, {
 				action: "stop",
@@ -226,7 +216,9 @@ export const libsqlRouter = createTRPCRouter({
 				externalGRPCPort: input.externalGRPCPort,
 				externalAdminPort: input.externalAdminPort,
 			});
-			await deployLibsql(input.libsqlId);
+			if (!(await deferDeployWhileStopped("libsql", input.libsqlId, "redeploy"))) {
+				await deployLibsql(input.libsqlId);
+			}
 			await audit(ctx, {
 				action: "update",
 				resourceType: "service",

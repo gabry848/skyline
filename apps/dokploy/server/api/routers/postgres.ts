@@ -32,6 +32,7 @@ import {
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, deferDeployWhileStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { quote } from "shell-quote";
@@ -153,14 +154,10 @@ export const postgresRouter = createTRPCRouter({
 			});
 			const service = await findPostgresById(input.postgresId);
 
-			if (service.serverId) {
-				await startServiceRemote(service.serverId, service.appName);
-			} else {
-				await startService(service.appName);
+			if (await startSwarmService("postgres", { ...service, id: input.postgresId })) {
+				await deployPostgres(input.postgresId);
+				await clearServiceStopped("postgres", input.postgresId);
 			}
-			await updatePostgresById(input.postgresId, {
-				applicationStatus: "done",
-			});
 
 			await audit(ctx, {
 				action: "start",
@@ -177,14 +174,7 @@ export const postgresRouter = createTRPCRouter({
 				deployment: ["create"],
 			});
 			const postgres = await findPostgresById(input.postgresId);
-			if (postgres.serverId) {
-				await stopServiceRemote(postgres.serverId, postgres.appName);
-			} else {
-				await stopService(postgres.appName);
-			}
-			await updatePostgresById(input.postgresId, {
-				applicationStatus: "idle",
-			});
+			await stopSwarmService("postgres", { ...postgres, id: input.postgresId });
 
 			await audit(ctx, {
 				action: "stop",
@@ -218,7 +208,9 @@ export const postgresRouter = createTRPCRouter({
 			await updatePostgresById(input.postgresId, {
 				externalPort: input.externalPort,
 			});
-			await deployPostgres(input.postgresId);
+			if (!(await deferDeployWhileStopped("postgres", input.postgresId, "redeploy"))) {
+				await deployPostgres(input.postgresId);
+			}
 			await audit(ctx, {
 				action: "update",
 				resourceType: "service",

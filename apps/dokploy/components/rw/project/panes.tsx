@@ -11,6 +11,7 @@ import { CronRunsPane, type CronTab } from "./cron-pane";
 import { DeploymentPane } from "./deployment-pane";
 import { RW_KIND_BODIES, RW_KIND_TABS, rwKindOf } from "./rw-kinds";
 import { useServiceIcon } from "./service-icon";
+import { PowerButton } from "./service-power";
 import { TAB_BODIES } from "./tabs";
 import { VolumePane } from "./volume-pane";
 
@@ -143,6 +144,7 @@ function ServicePane({ type, id, tab }: { type: ServiceType; id: string; tab: st
 				<div className="svc-panel-title">
 					{s && <ServiceIconMenu s={s} />}
 					<h1>{s?.name ?? "…"}</h1>
+					{s && <PowerButton s={s} />}
 					<Link className="icon-btn" href={href("")} shallow aria-label="Close" onClick={(e) => { e.preventDefault(); go(""); }}>
 						<X className="lucide" />
 					</Link>

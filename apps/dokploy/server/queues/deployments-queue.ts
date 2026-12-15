@@ -9,6 +9,7 @@ import {
 	updateCompose,
 	updatePreviewDeployment,
 } from "@skyline/server";
+import { clearServiceStopped } from "@skyline/server/skyline";
 import type { InMemoryJob } from "./in-memory-queue";
 
 /**
@@ -33,6 +34,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					descriptionLog: job.data.descriptionLog,
 				});
 			}
+			await clearServiceStopped("application", job.data.applicationId);
 		} else if (job.data.applicationType === "compose") {
 			await updateCompose(job.data.composeId, {
 				composeStatus: "running",
@@ -52,6 +54,7 @@ export const processDeploymentJob = async (job: InMemoryJob) => {
 					freshVolumes: job.data.freshVolumes,
 				});
 			}
+			await clearServiceStopped("compose", job.data.composeId);
 		} else if (job.data.applicationType === "application-preview") {
 			await updatePreviewDeployment(job.data.previewDeploymentId, {
 				previewStatus: "running",

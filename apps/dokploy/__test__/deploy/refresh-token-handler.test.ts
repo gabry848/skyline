@@ -32,6 +32,10 @@ vi.mock("@skyline/server", () => ({
 	getBitbucketHeaders: vi.fn(() => ({})),
 }));
 
+vi.mock("@skyline/server/skyline", () => ({
+	deferDeployWhileStopped: vi.fn(async () => false),
+}));
+
 vi.mock("@/server/queues/queueSetup", () => ({
 	myQueue: {
 		add: mocks.queueAdd,

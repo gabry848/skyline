@@ -67,6 +67,19 @@ export const deployService = async (api: SkylineApi, s: Ref, opts: { fresh?: boo
 	return api.mutate(`${s.type}.${opts.fresh ? "deploy" : "redeploy"}`, ref(s));
 };
 
+/**
+ * The redeploy that follows a settings change. A service the user stopped stays stopped and takes the
+ * change when it starts; the answer then is false.
+ */
+const applyChange = async (api: SkylineApi, s: Ref & { status?: string }) => {
+	if (s.status === "stopped") {
+		const { deferred } = await api.mutate<{ deferred: boolean }>("rw.deferRedeploy", { type: s.type, id: s.id });
+		if (deferred) return false;
+	}
+	await deployService(api, s);
+	return true;
+};
+
 export const stopService = (api: SkylineApi, s: Ref) => api.mutate(`${s.type}.stop`, ref(s));
 export const startService = (api: SkylineApi, s: Ref) => api.mutate(`${s.type}.start`, ref(s));
 
@@ -150,21 +163,19 @@ const patchEnv = (api: SkylineApi, s: Ref, op: { key: string; value?: string; de
 	api.mutate("rw.envPatch", { type: s.type, id: s.id, op });
 
 /** Sets variables, then redeploys so they take effect unless `skipDeploy` (Railway's --skip-deploys). */
-export const setVariables = async (api: SkylineApi, s: Ref, vars: Record<string, string>, opts: { skipDeploy?: boolean } = {}) => {
+export const setVariables = async (api: SkylineApi, s: Ref & { status?: string }, vars: Record<string, string>, opts: { skipDeploy?: boolean } = {}) => {
 	const keys = Object.keys(vars);
 	if (!keys.length) fail("No variables given");
 	for (const k of keys) {
 		if (!/^[\w.-]+$/.test(k)) fail(`Invalid variable name: ${k}`);
 		await patchEnv(api, s, { key: k, value: vars[k] });
 	}
-	if (!opts.skipDeploy) await deployService(api, s);
-	return { set: keys, deployed: !opts.skipDeploy };
+	return { set: keys, deployed: !opts.skipDeploy && (await applyChange(api, s)) };
 };
 
-export const deleteVariables = async (api: SkylineApi, s: Ref, keys: string[], opts: { skipDeploy?: boolean } = {}) => {
+export const deleteVariables = async (api: SkylineApi, s: Ref & { status?: string }, keys: string[], opts: { skipDeploy?: boolean } = {}) => {
 	for (const k of keys) await patchEnv(api, s, { key: k, del: true });
-	if (!opts.skipDeploy) await deployService(api, s);
-	return { deleted: keys, deployed: !opts.skipDeploy };
+	return { deleted: keys, deployed: !opts.skipDeploy && (await applyChange(api, s)) };
 };
 
 const isLocalHost = (h: string) => /(^|\.)localhost$/.test(h) || /^\d+\.\d+\.\d+\.\d+$/.test(h) || /traefik\.me$|sslip\.io$/.test(h);
@@ -185,7 +196,7 @@ export const addDomain = async (api: SkylineApi, s: Service, opts: { host?: stri
 		...(s.type === "compose" ? { composeId: s.id, serviceName: opts.serviceName } : { applicationId: s.id }),
 	});
 	// Compose stacks read their routing labels at deploy time; apps are routed at once.
-	if (s.type === "compose") await deployService(api, s);
+	if (s.type === "compose") await applyChange(api, s);
 	return { url: `${https ? "https" : "http"}://${host}` };
 };
 
@@ -195,7 +206,7 @@ export const addVolume = async (api: SkylineApi, s: Service, mountPath: string, 
 	if (!mountPath.startsWith("/")) fail("The mount path must be absolute, like /data");
 	const volumeName = name ?? `${s.appName}-${slug(mountPath.split("/").filter(Boolean).pop() ?? "data")}`;
 	await api.mutate("mounts.create", { type: "volume", volumeName, mountPath, serviceId: s.id, serviceType: s.type });
-	await deployService(api, s);
+	await applyChange(api, s);
 	return { volumeName, mountPath };
 };
 
@@ -219,8 +230,7 @@ const saveBuilder = (api: SkylineApi, applicationId: string, app: Row, builder: 
 export const setBuilder = async (api: SkylineApi, s: Service, builder: Builder, opts: { skipDeploy?: boolean } = {}) => {
 	if (s.type !== "application") fail(`${s.name} is a ${s.type}; only apps have a builder`);
 	await saveBuilder(api, s.id, await api.query<Row>("application.one", { applicationId: s.id }), builder);
-	const deployed = !opts.skipDeploy && !!s.lastDeployment;
-	if (deployed) await deployService(api, s);
+	const deployed = !opts.skipDeploy && !!s.lastDeployment && (await applyChange(api, s));
 	return { builder, deployed };
 };
 

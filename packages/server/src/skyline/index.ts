@@ -14,6 +14,7 @@ export * from "./deploy-control";
 export * from "./docker-cleanup";
 export * from "./service-commands";
 export * from "./service-icons";
+export * from "./service-power";
 export * from "./service-references";
 export * from "./volume-alerts";
 export * from "./external-auth";

@@ -31,6 +31,7 @@ import {
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, deferDeployWhileStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { quote } from "shell-quote";
@@ -149,14 +150,10 @@ export const mysqlRouter = createTRPCRouter({
 			});
 			const service = await findMySqlById(input.mysqlId);
 
-			if (service.serverId) {
-				await startServiceRemote(service.serverId, service.appName);
-			} else {
-				await startService(service.appName);
+			if (await startSwarmService("mysql", { ...service, id: input.mysqlId })) {
+				await deployMySql(input.mysqlId);
+				await clearServiceStopped("mysql", input.mysqlId);
 			}
-			await updateMySqlById(input.mysqlId, {
-				applicationStatus: "done",
-			});
 
 			await audit(ctx, {
 				action: "start",
@@ -173,14 +170,7 @@ export const mysqlRouter = createTRPCRouter({
 				deployment: ["create"],
 			});
 			const mongo = await findMySqlById(input.mysqlId);
-			if (mongo.serverId) {
-				await stopServiceRemote(mongo.serverId, mongo.appName);
-			} else {
-				await stopService(mongo.appName);
-			}
-			await updateMySqlById(input.mysqlId, {
-				applicationStatus: "idle",
-			});
+			await stopSwarmService("mysql", { ...mongo, id: input.mysqlId });
 
 			await audit(ctx, {
 				action: "stop",
@@ -214,7 +204,9 @@ export const mysqlRouter = createTRPCRouter({
 			await updateMySqlById(input.mysqlId, {
 				externalPort: input.externalPort,
 			});
-			await deployMySql(input.mysqlId);
+			if (!(await deferDeployWhileStopped("mysql", input.mysqlId, "redeploy"))) {
+				await deployMySql(input.mysqlId);
+			}
 			await audit(ctx, {
 				action: "update",
 				resourceType: "service",

@@ -1,6 +1,7 @@
 import {
 	ChevronDown,
 	CircleCheck,
+	CirclePause,
 	CircleStop,
 	Container,
 	Copy,
@@ -13,21 +14,22 @@ import {
 	ListX,
 	MapPin,
 	OctagonX,
+	Play,
 	RefreshCw,
 	RotateCcw,
 	ScrollText,
-	Trash2,
 	X,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/utils/api";
-import { ago, cx, gitProviderLabel, isDatabase } from "../../lib";
+import { ago, canStop, cx, gitProviderLabel, isDatabase } from "../../lib";
 import { Avatar, useMe } from "../../shell";
 import { Menu } from "../../ui";
 import { useProject } from "../context";
 import { useStopDeployment } from "../deploy-control";
 import { useServiceActions, useServiceDetail } from "../service-data";
+import { StoppedNote, useServicePower } from "../service-power";
 import type { TabProps } from ".";
 
 type Dep = { deploymentId: string; title: string; description?: string | null; status: string | null; createdAt: string };
@@ -49,6 +51,8 @@ export function DeploymentsTab({ service: s }: TabProps) {
 	const compDeps = api.deployment.allByCompose.useQuery({ composeId: s.id }, { enabled: s.type === "compose", refetchInterval: 4000 });
 	const rollback = api.rollback.rollback.useMutation();
 	const stop = useStopDeployment();
+	const power = useServicePower();
+	const stopped = s.status === "stopped";
 	const built = s.type === "application" || s.type === "compose";
 	const svc = { type: s.type as "application" | "compose", id: s.id };
 	const queue = api.rw.deployQueue.useQuery(svc, { enabled: built, refetchInterval: 4000 });
@@ -89,8 +93,9 @@ export function DeploymentsTab({ service: s }: TabProps) {
 	};
 
 	const card = (d: Dep, i: number) => {
-		const isActive = i === activeIdx;
-		const [cls, label] = isActive ? BADGE.done! : d.status === "done" ? ["removed", "Removed"] : BADGE[d.status ?? "idle"] ?? BADGE.idle!;
+		const isStopped = stopped && i === activeIdx;
+		const isActive = i === activeIdx && !isStopped;
+		const [cls, label] = isStopped ? ["neutral", "Stopped"] : isActive ? BADGE.done! : d.status === "done" ? ["removed", "Removed"] : BADGE[d.status ?? "idle"] ?? BADGE.idle!;
 		return (
 			<div key={d.deploymentId} className={cx("deploy", isActive ? "active" : "removed", isActive && expanded && "expanded")}>
 				<div className="deploy-main" style={{ cursor: "pointer" }} onClick={(e) => { if (!(e.target as HTMLElement).closest("a,button")) openLogs(d, isActive ? "deploy" : "details"); }}>
@@ -107,7 +112,12 @@ export function DeploymentsTab({ service: s }: TabProps) {
 							<>
 								<button type="button" className="mi" onClick={() => act(`Restarting ${s.name}`, () => actions.call(s.type === "application" ? "reload" : "redeploy", s.id, { appName: detail.data?.appName }))}><RotateCcw className="lucide" />Restart</button>
 								<button type="button" className="mi" onClick={() => act(`Redeploying ${s.name}`, () => actions.call("redeploy", s.id))}><RefreshCw className="lucide" />Redeploy</button>
-								<button type="button" className="mi danger" onClick={() => act(`Stopping ${s.name}`, () => actions.call("stop", s.id))}><Trash2 className="lucide" />Remove</button>
+								<button type="button" className="mi" onClick={() => power.askStop(s)}><CirclePause className="lucide" />Stop</button>
+							</>
+						) : isStopped ? (
+							<>
+								<button type="button" className="mi" onClick={() => void power.start(s)}><Play className="lucide" />Start</button>
+								<button type="button" className="mi" onClick={() => act(`Redeploying ${s.name}`, () => actions.call("redeploy", s.id))}><RefreshCw className="lucide" />Redeploy</button>
 							</>
 						) : d.status === "running" ? (
 							<>
@@ -145,6 +155,7 @@ export function DeploymentsTab({ service: s }: TabProps) {
 	const loading = (s.type === "application" && appDeps.isLoading) || (s.type === "compose" && compDeps.isLoading);
 	return (
 		<>
+			<StoppedNote s={s} />
 			<div className="info-row">
 				{dom ? (
 					<a className="lit" href={`${dom.https ? "https" : "http"}://${dom.host}`} target="_blank" rel="noreferrer"><Globe className="lucide" />{dom.host}</a>
@@ -160,14 +171,18 @@ export function DeploymentsTab({ service: s }: TabProps) {
 				<div className={cx("deploy", s.status === "done" ? "active" : "removed")}>
 					<div className="deploy-main">
 						<span className={cx("badge", s.status === "done" ? "active" : s.status === "running" ? "building" : s.status === "error" ? "failed" : "removed")}>
-							{s.status === "done" ? "Active" : s.status === "running" ? "Deploying" : s.status === "error" ? "Failed" : "Offline"}
+							{s.status === "done" ? "Active" : s.status === "running" ? "Deploying" : s.status === "error" ? "Failed" : stopped ? "Stopped" : "Offline"}
 						</span>
 						<span className="deploy-avatar"><Avatar image={me.image} initial={me.initial} /><span className="src"><Container className="lucide" /></span></span>
 						<span className="deploy-text"><div className="t1">{detail.data?.dockerImage ?? s.type}</div><div className="t2">{ago(s.createdAt)} via Docker</div></span>
 						<Menu label="Deployment actions" triggerClassName="icon-btn" trigger={<EllipsisVertical className="lucide" />} align="right" width={200}>
-							<button type="button" className="mi" onClick={() => act(`Restarting ${s.name}`, () => actions.call("reload", s.id, { appName: detail.data?.appName }))}><RotateCcw className="lucide" />Restart</button>
+							{stopped ? (
+								<button type="button" className="mi" onClick={() => void power.start(s)}><Play className="lucide" />Start</button>
+							) : (
+								<button type="button" className="mi" onClick={() => act(`Restarting ${s.name}`, () => actions.call("reload", s.id, { appName: detail.data?.appName }))}><RotateCcw className="lucide" />Restart</button>
+							)}
 							<button type="button" className="mi" onClick={() => act(`Redeploying ${s.name}`, () => actions.call("deploy", s.id))}><RefreshCw className="lucide" />Redeploy</button>
-							<button type="button" className="mi danger" onClick={() => act(`Stopping ${s.name}`, () => actions.call("stop", s.id))}><Trash2 className="lucide" />Remove</button>
+							{canStop(s) && <button type="button" className="mi" onClick={() => power.askStop(s)}><CirclePause className="lucide" />Stop</button>}
 						</Menu>
 					</div>
 				</div>

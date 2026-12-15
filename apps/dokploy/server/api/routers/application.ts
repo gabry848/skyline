@@ -23,10 +23,6 @@ import {
 	removePreviewDeployment,
 	removeService,
 	removeTraefikConfig,
-	startService,
-	startServiceRemote,
-	stopService,
-	stopServiceRemote,
 	unzipDrop,
 	updateApplication,
 	updateApplicationStatus,
@@ -45,6 +41,7 @@ import {
 	findMemberByUserId,
 	hasPermission,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
@@ -86,6 +83,7 @@ import {
 	killDockerBuild,
 	myQueue,
 } from "@/server/queues/queueSetup";
+import { dropQueuedDeploys, queueStartDeploy } from "@/server/queues/service-power";
 import { cancelDeployment, deploy } from "@/server/utils/deploy";
 
 export const applicationRouter = createTRPCRouter({
@@ -329,6 +327,7 @@ export const applicationRouter = createTRPCRouter({
 				await updateApplicationStatus(input.applicationId, "idle");
 				await mechanizeDockerContainer(application);
 				await updateApplicationStatus(input.applicationId, "done");
+				await clearServiceStopped("application", input.applicationId);
 				await audit(ctx, {
 					action: "reload",
 					resourceType: "application",
@@ -418,12 +417,8 @@ export const applicationRouter = createTRPCRouter({
 				deployment: ["create"],
 			});
 			const service = await findApplicationById(input.applicationId);
-			if (service.serverId) {
-				await stopServiceRemote(service.serverId, service.appName);
-			} else {
-				await stopService(service.appName);
-			}
-			await updateApplicationStatus(input.applicationId, "idle");
+			const dropped = await dropQueuedDeploys("application", input.applicationId);
+			await stopSwarmService("application", { ...service, id: input.applicationId }, dropped ? "deploy" : undefined);
 			await audit(ctx, {
 				action: "stop",
 				resourceType: "application",
@@ -440,12 +435,14 @@ export const applicationRouter = createTRPCRouter({
 				deployment: ["create"],
 			});
 			const service = await findApplicationById(input.applicationId);
-			if (service.serverId) {
-				await startServiceRemote(service.serverId, service.appName);
-			} else {
-				await startService(service.appName);
+			const deployNeeded = await startSwarmService("application", {
+				...service,
+				id: input.applicationId,
+				builtHere: service.sourceType !== "docker",
+			});
+			if (deployNeeded) {
+				await queueStartDeploy("application", input.applicationId, service.serverId, deployNeeded);
 			}
-			await updateApplicationStatus(input.applicationId, "done");
 			await audit(ctx, {
 				action: "start",
 				resourceType: "application",

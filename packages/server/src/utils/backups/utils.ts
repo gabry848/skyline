@@ -1,6 +1,7 @@
 import { logger } from "@skyline/server/lib/logger";
 import type { BackupSchedule } from "@skyline/server/services/backup";
 import type { Destination } from "@skyline/server/services/destination";
+import { isServiceStopped } from "@skyline/server/skyline/service-power";
 import { scheduledJobs, scheduleJob } from "node-schedule";
 import { quote } from "shell-quote";
 import { keepLatestNBackups } from ".";
@@ -12,6 +13,14 @@ import { runMySqlBackup } from "./mysql";
 import { runPostgresBackup } from "./postgres";
 import { redactRcloneCredentials } from "./redact";
 import { runWebServerBackup } from "./web-server";
+
+// A stopped service has no container to dump from, and its data has not changed since the last backup.
+const isTargetStopped = async (backup: BackupSchedule) => {
+	if (backup.backupType === "compose") return !!backup.composeId && isServiceStopped("compose", backup.composeId);
+	if (backup.databaseType === "web-server") return false;
+	const id = backup[`${backup.databaseType}Id`];
+	return !!id && isServiceStopped(backup.databaseType, id);
+};
 
 export const scheduleBackup = (backup: BackupSchedule) => {
 	const {
@@ -26,6 +35,7 @@ export const scheduleBackup = (backup: BackupSchedule) => {
 		compose,
 	} = backup;
 	scheduleJob(backupId, schedule, async () => {
+		if (await isTargetStopped(backup)) return;
 		if (backup.backupType === "database") {
 			if (databaseType === "postgres" && postgres) {
 				await runPostgresBackup(postgres, backup);

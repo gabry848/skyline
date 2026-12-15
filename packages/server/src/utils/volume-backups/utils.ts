@@ -9,6 +9,7 @@ import {
 	findDestinationByIdForOrganization,
 } from "@skyline/server/services/destination";
 import { findVolumeBackupById } from "@skyline/server/services/volume-backups";
+import { isServiceStopped } from "@skyline/server/skyline/service-power";
 import {
 	execAsync,
 	execAsyncRemote,
@@ -68,7 +69,11 @@ const getOrganizationId = (
 
 export const scheduleVolumeBackup = async (volumeBackupId: string) => {
 	const volumeBackup = await findVolumeBackupById(volumeBackupId);
+	const { serviceType } = volumeBackup;
+	const serviceId = volumeBackup[`${serviceType}Id`];
 	scheduleJob(volumeBackupId, volumeBackup.cronExpression, async () => {
+		// Also keeps the turn-off option from starting a stopped compose service after the backup.
+		if (serviceId && (await isServiceStopped(serviceType, serviceId))) return;
 		await runVolumeBackup(volumeBackupId);
 	});
 };

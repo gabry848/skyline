@@ -28,6 +28,10 @@ vi.mock("@skyline/server", async () => ({
 	getBitbucketHeaders: vi.fn(() => ({ Authorization: "Basic test" })),
 }));
 
+vi.mock("@skyline/server/skyline", () => ({
+	deferDeployWhileStopped: vi.fn(async () => false),
+}));
+
 vi.mock("@/server/queues/queueSetup", () => ({
 	myQueue: { add: mocks.queueAdd },
 }));

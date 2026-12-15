@@ -81,10 +81,11 @@ function DockerBody() {
 	const utils = api.useUtils();
 	const ctrs = api.rw.dockerContainers.useQuery(undefined, { refetchInterval: 10_000 });
 	const vols = api.dockerVolume.getVolumes.useQuery({});
+	const held = api.rw.serviceVolumes.useQuery();
 	const [tab, setTab] = useState<Tab>("containers");
 	const [clean, setClean] = useState<CleanKind | null>(null);
 	const [details, setDetails] = useState(false);
-	const mounted = useMemo(() => new Set((ctrs.data ?? []).flatMap((c) => c.mounts)), [ctrs.data]);
+	const mounted = useMemo(() => new Set([...(ctrs.data ?? []).flatMap((c) => c.mounts), ...(held.data ?? [])]), [ctrs.data, held.data]);
 	const unusedVolumes = (vols.data ?? []).filter((v) => !mounted.has(v.Name)).map((v) => v.Name);
 	const refresh = () => Promise.all([utils.rw.dockerContainers.invalidate(), utils.dockerImage.getImages.invalidate(), utils.dockerVolume.invalidate(), utils.dockerDiskUsage.getDiskUsage.invalidate()]);
 	return (
@@ -197,9 +198,9 @@ function CleanDialog({ kind, ctrs, unusedVolumes, onClose, onDone }: { kind: Cle
 		volumes: [
 			"Delete unused volumes?",
 			<>
-				<p className="rwdk-p">Runs <code>docker volume prune --all</code>: every volume that no container uses is deleted, named ones included, and its data is gone. {unusedVolumes.length ? `These ${unusedVolumes.length} would be deleted:` : "No volume is unused right now."}</p>
+				<p className="rwdk-p">Every volume that no container or service uses is deleted, named ones included, and its data is gone. Volumes of stopped services are kept. {unusedVolumes.length ? `These ${unusedVolumes.length} would be deleted:` : "No volume is unused right now."}</p>
 				{list(unusedVolumes, "no container")}
-				<div className="rwsv-note"><TriangleAlert className="lucide" /><span>Once the daily cleanup has removed a stopped service&apos;s container, that service&apos;s data volume counts as unused too. Check the names above.</span></div>
+				<div className="rwsv-note"><TriangleAlert className="lucide" /><span>This cannot be undone. Check the names above.</span></div>
 			</>,
 			unusedVolumes.length === 1 ? "Delete 1 Volume" : `Delete ${unusedVolumes.length} Volumes`,
 			unusedVolumes.length ? `delete ${unusedVolumes.length} volume${unusedVolumes.length === 1 ? "" : "s"}` : undefined,
@@ -212,7 +213,7 @@ function CleanDialog({ kind, ctrs, unusedVolumes, onClose, onDone }: { kind: Cle
 type AutoDraft = RouterOutputs["rw"]["dockerCleanup"]["settings"] & { enabled: boolean };
 const WEEK: [number, string][] = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [0, "Sun"]];
 const AUTO_KINDS: { k: "containers" | "images" | "builder" | "volumes"; title: string; desc: string }[] = [
-	{ k: "containers", title: "Stopped containers", desc: "A stopped service loses its old container." },
+	{ k: "containers", title: "Stopped containers", desc: "A stopped service can still start again." },
 	{ k: "images", title: "Unused images", desc: "Only images unused for the hours below." },
 	{ k: "builder", title: "Build cache", desc: "Only cache unused for the hours below." },
 	{ k: "volumes", title: "Unused volumes", desc: "Named ones included: their data is gone for good." },
@@ -290,7 +291,7 @@ function AutoCleanup() {
 					))}
 				</div>
 				{draft.volumes && (
-					<div className="rwsv-note"><TriangleAlert className="lucide" /><span>Every run deletes the volumes no container uses at that moment, data included. A service you stopped and whose container was removed loses its data.</span></div>
+					<div className="rwsv-note"><TriangleAlert className="lucide" /><span>Every run deletes the volumes no container or service uses at that moment, data included. Volumes of stopped services are kept.</span></div>
 				)}
 				{draft.enabled && kinds === 0 && <p className="rwws-err">Pick at least one thing to remove.</p>}
 				<div className="rwdk-auto-age">
@@ -325,10 +326,10 @@ type StepState = "run" | "done" | "error";
 
 /* Same commands as the daily cleanup, one per kind, run in this order so freed containers free their images too. */
 const STEPS: { k: Step; title: string; cmd: string; df: string; desc: string }[] = [
-	{ k: "containers", title: "Stopped containers", cmd: "docker container prune", df: "Containers", desc: "Containers that are not running. A stopped service loses its old container." },
+	{ k: "containers", title: "Stopped containers", cmd: "docker container prune", df: "Containers", desc: "Containers that are not running. A stopped service can still start again." },
 	{ k: "images", title: "Unused images", cmd: "docker image prune --all --filter until=72h", df: "Images", desc: "Images no container uses, unused for 72 h. Going back to an old deployment then needs a new build." },
 	{ k: "builder", title: "Build cache", cmd: "docker builder prune --all --filter until=72h", df: "Build Cache", desc: "Cache older than 72 h. The next builds start from scratch and take longer." },
-	{ k: "volumes", title: "Unused volumes", cmd: "docker volume prune --all", df: "Local Volumes", desc: "Volumes no container uses, named ones included. Their data is gone for good." },
+	{ k: "volumes", title: "Unused volumes", cmd: "docker volume rm", df: "Local Volumes", desc: "Volumes no container or service uses, named ones included. Their data is gone for good." },
 ];
 
 function DetailsDialog({ ctrs, unusedVolumes, onClose, onDone }: { ctrs: Ctr[]; unusedVolumes: string[]; onClose: () => void; onDone: () => Promise<unknown> }) {
@@ -432,7 +433,7 @@ function DetailsDialog({ ctrs, unusedVolumes, onClose, onDone }: { ctrs: Ctr[]; 
 												<ul className="rwdk-list">
 													{unusedVolumes.map((n) => <li key={n}><b>{n}</b><span>no container</span></li>)}
 												</ul>
-												<div className="rwsv-note"><TriangleAlert className="lucide" /><span>Once the daily cleanup has removed a stopped service&apos;s container, that service&apos;s data volume counts as unused too. Check the names above.</span></div>
+												<div className="rwsv-note"><TriangleAlert className="lucide" /><span>This cannot be undone. Check the names above.</span></div>
 												<label className="field-label" htmlFor="rwdk-det-typed" style={{ marginTop: 14 }}>Type <b className="mono" style={{ color: "var(--fg)" }}>{volWord}</b> to include them</label>
 												<input id="rwdk-det-typed" className="input sm" value={typed} autoComplete="off" disabled={running} onChange={(e) => setTyped(e.target.value)} />
 											</>

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."applicationStatus" ADD VALUE 'stopped';

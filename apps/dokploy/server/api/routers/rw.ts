@@ -11,7 +11,7 @@ import {
 	mounts,
 } from "@skyline/server/db/schema";
 import { findMemberByUserId } from "@skyline/server/services/permission";
-import { getServiceIcons } from "@skyline/server/skyline";
+import { getServiceIcons, getStoppedServices } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { desc, inArray, or } from "drizzle-orm";
 import { z } from "zod";
@@ -124,7 +124,8 @@ export const rwRouter = createTRPCRouter({
 						| "idle"
 						| "running"
 						| "done"
-						| "error",
+						| "error"
+						| "stopped",
 					createdAt: String(row.createdAt ?? ""),
 					icon: (row.icon as string | null) ?? null,
 					appName: (row.appName as string | null | undefined) ?? null,
@@ -139,6 +140,7 @@ export const rwRouter = createTRPCRouter({
 				.map((s) => s.id);
 
 			const customIconsP = getServiceIcons(services);
+			const stoppedP = getStoppedServices(services.filter((s) => s.status === "stopped"));
 			const [appRows, composeRows, domainRows, mountRows, deploymentRows] =
 				await Promise.all([
 					appIds.length
@@ -234,6 +236,7 @@ export const rwRouter = createTRPCRouter({
 				]);
 
 			const customIcons = await customIconsP;
+			const stopped = await stoppedP;
 			const apps = new Map(appRows.map((a) => [a.applicationId, a]));
 			const composes = new Map(composeRows.map((c) => [c.composeId, c]));
 
@@ -260,6 +263,9 @@ export const rwRouter = createTRPCRouter({
 						// Compose services created from a template carry the template's logo in `icon`.
 						icon: customIcon ?? s.icon,
 						customIcon: !!customIcon,
+						stoppedAt: stopped[`${s.type}:${s.id}`]?.at ?? null,
+						/** Something changed while it was stopped, so starting it deploys. */
+						deployOnStart: !!stopped[`${s.type}:${s.id}`]?.pending,
 						appName: app?.appName ?? comp?.appName ?? s.appName,
 						source: app
 							? {

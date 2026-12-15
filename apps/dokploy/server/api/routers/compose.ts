@@ -46,6 +46,7 @@ import {
 	findMemberByUserId,
 	hasPermission,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, getStoppedServices, markServiceStopped } from "@skyline/server/skyline";
 
 import {
 	type CompleteTemplate,
@@ -82,6 +83,7 @@ import {
 	killDockerBuild,
 	myQueue,
 } from "@/server/queues/queueSetup";
+import { dropQueuedDeploys, queueStartDeploy } from "@/server/queues/service-power";
 import { cancelDeployment, deploy } from "@/server/utils/deploy";
 import { containerBelongsToService } from "@/server/wss/container-ownership";
 import { generatePassword } from "@/templates/utils";
@@ -527,7 +529,9 @@ export const composeRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.composeId, {
 				deployment: ["create"],
 			});
-			await stopCompose(input.composeId);
+			const dropped = await dropQueuedDeploys("compose", input.composeId);
+			await stopCompose(input.composeId, { keepStack: true });
+			await markServiceStopped("compose", input.composeId, dropped ? "deploy" : undefined);
 			const composeForStop = await findComposeById(input.composeId);
 			await audit(ctx, {
 				action: "stop",
@@ -543,8 +547,14 @@ export const composeRouter = createTRPCRouter({
 			await checkServicePermissionAndAccess(ctx, input.composeId, {
 				deployment: ["create"],
 			});
-			await startCompose(input.composeId);
 			const composeForStart = await findComposeById(input.composeId);
+			const pending = (await getStoppedServices([{ type: "compose", id: input.composeId }]))[`compose:${input.composeId}`]?.pending;
+			if (pending || composeForStart.composeType === "stack") {
+				await queueStartDeploy("compose", input.composeId, composeForStart.serverId, pending ?? "redeploy");
+			} else {
+				await startCompose(input.composeId);
+				await clearServiceStopped("compose", input.composeId);
+			}
 			await audit(ctx, {
 				action: "start",
 				resourceType: "compose",

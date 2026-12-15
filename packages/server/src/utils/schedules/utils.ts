@@ -8,6 +8,7 @@ import {
 	updateDeploymentStatus,
 } from "@skyline/server/services/deployment";
 import { findScheduleById } from "@skyline/server/services/schedule";
+import { isServiceStopped } from "@skyline/server/skyline/service-power";
 import { scheduledJobs, scheduleJob as scheduleJobNode } from "node-schedule";
 import { quote } from "shell-quote";
 import { getComposeContainer, getServiceContainer } from "../docker/utils";
@@ -15,7 +16,7 @@ import { execAsyncRemote } from "../process/execAsync";
 import { spawnAsync } from "../process/spawnAsync";
 
 export const scheduleJob = (schedule: Schedule) => {
-	const { cronExpression, scheduleId, timezone } = schedule;
+	const { cronExpression, scheduleId, timezone, applicationId, composeId } = schedule;
 
 	// Use timezone from schedule, default to UTC if not specified
 	const tz = timezone || "UTC";
@@ -27,6 +28,8 @@ export const scheduleJob = (schedule: Schedule) => {
 			rule: cronExpression,
 		},
 		async () => {
+			if (applicationId && (await isServiceStopped("application", applicationId))) return;
+			if (composeId && (await isServiceStopped("compose", composeId))) return;
 			await runCommand(scheduleId);
 		},
 	);

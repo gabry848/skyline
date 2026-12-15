@@ -8,6 +8,7 @@ import { PaneHost } from "@/components/rw/project/panes";
 import { LogsSection } from "@/components/rw/project/sections/logs";
 import { ObservabilitySection } from "@/components/rw/project/sections/observability";
 import { SettingsSection } from "@/components/rw/project/sections/settings";
+import { ServicePowerProvider } from "@/components/rw/project/service-power";
 import { StagedProvider } from "@/components/rw/project/staged";
 import { ProjectShell } from "@/components/rw/shell";
 import { rwServerSideProps } from "@/components/rw/ssr";
@@ -46,6 +47,7 @@ export default function ProjectPage() {
 	return (
 		<ProjectProvider projectId={projectId} projectName={project?.name ?? ""} environmentId={environmentId} route={route}>
 			<StagedProvider>
+			<ServicePowerProvider>
 				<ProjectShell
 					projectId={projectId}
 					projectName={project?.name ?? ""}
@@ -67,6 +69,7 @@ export default function ProjectPage() {
 					{route.section === "settings" && <SettingsSection />}
 					<ActivityDrawer open={activity} />
 				</ProjectShell>
+			</ServicePowerProvider>
 			</StagedProvider>
 		</ProjectProvider>
 	);

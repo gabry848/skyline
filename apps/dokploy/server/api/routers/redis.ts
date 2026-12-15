@@ -30,6 +30,7 @@ import {
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, deferDeployWhileStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { quote } from "shell-quote";
@@ -140,14 +141,10 @@ export const redisRouter = createTRPCRouter({
 			});
 			const redis = await findRedisById(input.redisId);
 
-			if (redis.serverId) {
-				await startServiceRemote(redis.serverId, redis.appName);
-			} else {
-				await startService(redis.appName);
+			if (await startSwarmService("redis", { ...redis, id: input.redisId })) {
+				await deployRedis(input.redisId);
+				await clearServiceStopped("redis", input.redisId);
 			}
-			await updateRedisById(input.redisId, {
-				applicationStatus: "done",
-			});
 
 			await audit(ctx, {
 				action: "start",
@@ -197,14 +194,7 @@ export const redisRouter = createTRPCRouter({
 				deployment: ["create"],
 			});
 			const redis = await findRedisById(input.redisId);
-			if (redis.serverId) {
-				await stopServiceRemote(redis.serverId, redis.appName);
-			} else {
-				await stopService(redis.appName);
-			}
-			await updateRedisById(input.redisId, {
-				applicationStatus: "idle",
-			});
+			await stopSwarmService("redis", { ...redis, id: input.redisId });
 
 			await audit(ctx, {
 				action: "stop",
@@ -238,7 +228,9 @@ export const redisRouter = createTRPCRouter({
 			await updateRedisById(input.redisId, {
 				externalPort: input.externalPort,
 			});
-			await deployRedis(input.redisId);
+			if (!(await deferDeployWhileStopped("redis", input.redisId, "redeploy"))) {
+				await deployRedis(input.redisId);
+			}
 			await audit(ctx, {
 				action: "update",
 				resourceType: "service",

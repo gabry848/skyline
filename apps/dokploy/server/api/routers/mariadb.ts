@@ -31,6 +31,7 @@ import {
 	checkServicePermissionAndAccess,
 	findMemberByUserId,
 } from "@skyline/server/services/permission";
+import { clearServiceStopped, deferDeployWhileStopped, startSwarmService, stopSwarmService } from "@skyline/server/skyline";
 import { TRPCError } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
 import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
@@ -144,14 +145,10 @@ export const mariadbRouter = createTRPCRouter({
 				deployment: ["create"],
 			});
 			const service = await findMariadbById(input.mariadbId);
-			if (service.serverId) {
-				await startServiceRemote(service.serverId, service.appName);
-			} else {
-				await startService(service.appName);
+			if (await startSwarmService("mariadb", { ...service, id: input.mariadbId })) {
+				await deployMariadb(input.mariadbId);
+				await clearServiceStopped("mariadb", input.mariadbId);
 			}
-			await updateMariadbById(input.mariadbId, {
-				applicationStatus: "done",
-			});
 
 			await audit(ctx, {
 				action: "start",
@@ -169,14 +166,7 @@ export const mariadbRouter = createTRPCRouter({
 			});
 			const mariadb = await findMariadbById(input.mariadbId);
 
-			if (mariadb.serverId) {
-				await stopServiceRemote(mariadb.serverId, mariadb.appName);
-			} else {
-				await stopService(mariadb.appName);
-			}
-			await updateMariadbById(input.mariadbId, {
-				applicationStatus: "idle",
-			});
+			await stopSwarmService("mariadb", { ...mariadb, id: input.mariadbId });
 
 			await audit(ctx, {
 				action: "stop",
@@ -210,7 +200,9 @@ export const mariadbRouter = createTRPCRouter({
 			await updateMariadbById(input.mariadbId, {
 				externalPort: input.externalPort,
 			});
-			await deployMariadb(input.mariadbId);
+			if (!(await deferDeployWhileStopped("mariadb", input.mariadbId, "redeploy"))) {
+				await deployMariadb(input.mariadbId);
+			}
 			await audit(ctx, {
 				action: "update",
 				resourceType: "service",

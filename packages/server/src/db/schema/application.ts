@@ -359,7 +359,7 @@ const createSchema = createInsertSchema(applications, {
 		.enum(["github", "docker", "git", "gitlab", "bitbucket", "gitea", "drop"])
 		.optional(),
 	triggerType: z.enum(["push", "tag"]).optional(),
-	applicationStatus: z.enum(["idle", "running", "done", "error"]),
+	applicationStatus: z.enum(["idle", "running", "done", "error", "stopped"]),
 	buildType: z.enum([
 		"dockerfile",
 		"heroku_buildpacks",

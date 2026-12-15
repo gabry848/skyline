@@ -43,6 +43,7 @@ if [ "$1" = container ] && [ "$2" = inspect ]; then
 	exit $status
 fi
 [ "$1" = node ] && exit 0
+[ "$1" = service ] && exit 0
 echo "$*" >> "${log}"
 `,
 	);
@@ -71,8 +72,8 @@ describe("docker cleanup keeps a stopped skyline-traefik", () => {
 	});
 
 	it.each([
-		["cleanupContainers", cleanupContainers, "container prune --force"],
-		["cleanupSystem", cleanupSystem, "system prune --all --force --filter until=72h"],
+		["cleanupContainers", cleanupContainers, "container prune --force --filter label!=com.docker.compose.project"],
+		["cleanupSystem", cleanupSystem, "system prune --all --force --filter until=72h --filter label!=com.docker.compose.project"],
 	])("%s skips pruning while Traefik is stopped", async (_, fn, prune) => {
 		const [script] = await commandOf(() => fn());
 		expect(runWithFakeDocker(script!, { "skyline-traefik": "false" })).toEqual(

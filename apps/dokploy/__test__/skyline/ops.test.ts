@@ -50,6 +50,7 @@ const fakeApi = (): SkylineApi & { calls: [string, unknown][] } => {
 		},
 		mutate: async (path, input) => {
 			calls.push([path, input]);
+			if (path === "rw.deferRedeploy") return { deferred: true } as never;
 			if (path === "application.create") return { ...buildSettings, dockerfile: null, applicationId: "new1" } as never;
 			return {} as never;
 		},
@@ -84,6 +85,16 @@ describe("setVariables", () => {
 		const quiet = fakeApi();
 		await setVariables(quiet, { type: "postgres", id: "d1" }, { A: "1" }, { skipDeploy: true });
 		expect(quiet.calls.map(([p]) => p)).toEqual(["rw.envPatch"]);
+	});
+
+	it("does not wake a stopped service: the change waits for its start", async () => {
+		const api = fakeApi();
+		const r = await setVariables(api, { type: "application", id: "a1", status: "stopped" }, { A: "1" });
+		expect(api.calls).toEqual([
+			["rw.envPatch", { type: "application", id: "a1", op: { key: "A", value: "1" } }],
+			["rw.deferRedeploy", { type: "application", id: "a1" }],
+		]);
+		expect(r).toEqual({ set: ["A"], deployed: false });
 	});
 
 	it("rejects invalid names before changing anything", async () => {

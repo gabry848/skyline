@@ -5,6 +5,7 @@ import {
 	ChevronRight,
 	CircleCheck,
 	CircleMinus,
+	CirclePause,
 	CircleX,
 	Cloud,
 	Container,
@@ -19,9 +20,9 @@ import {
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/utils/api";
-import { cx, isDatabase, type ServiceType } from "../lib";
+import { type CanvasService, cx, isDatabase, type ServiceType } from "../lib";
 import { Avatar, useMe } from "../shell";
-import { Dialog, DialogHead, Menu, Note, Tabs, useCopy } from "../ui";
+import { Menu, Note, Tabs, useCopy } from "../ui";
 import { ServiceIcon } from "./canvas";
 import { useProject } from "./context";
 import { useStopDeployment } from "./deploy-control";
@@ -44,6 +45,7 @@ import {
 	useStickyScroll,
 } from "./log-viewer";
 import { useServiceActions, useServiceDetail } from "./service-data";
+import { useServicePower } from "./service-power";
 
 const TABS = [
 	{ key: "details", label: "Details" },
@@ -68,10 +70,11 @@ type Dep = {
 	rollback?: { rollbackId: string } | null;
 };
 type Detail = Record<string, any> | undefined;
-type Phase = "active" | "removed" | "failed" | "building" | "queued" | "cancelled";
+type Phase = "active" | "stopped" | "removed" | "failed" | "building" | "queued" | "cancelled";
 
 const BADGE: Record<Phase, [string, string]> = {
 	active: ["", "Active"],
+	stopped: ["removed", "Stopped"],
 	removed: ["removed", "Removed"],
 	failed: ["failed", "Failed"],
 	building: ["building", "Deploying"],
@@ -83,7 +86,8 @@ const short = (id: string) => id.slice(0, 8);
 const ms = (iso?: string | null) => (iso ? Date.parse(iso) : Number.NaN);
 const commitOf = (d?: Dep) => d?.description?.match(/Commit:\s*([0-9a-f]{7,40})/i)?.[1];
 
-function phaseOf(d: Dep | undefined, activeId: string | undefined, dbStatus?: string): Phase {
+function phaseOf(d: Dep | undefined, activeId: string | undefined, stopped: boolean, dbStatus?: string): Phase {
+	if (stopped && (!d || d.deploymentId === activeId)) return "stopped";
 	if (!d) return dbStatus === "done" ? "active" : dbStatus === "error" ? "failed" : dbStatus === "running" ? "building" : "removed";
 	if (d.deploymentId === activeId) return "active";
 	if (d.status === "done") return "removed";
@@ -178,7 +182,7 @@ export function DeploymentPane({ type, id, deploymentId, tab }: { type: ServiceT
 	);
 	const dep = deps.find((d) => d.deploymentId === deploymentId);
 	const activeId = deps.find((d) => d.status === "done")?.deploymentId;
-	const phase = phaseOf(isDb ? undefined : dep, activeId, isDb ? s?.status : undefined);
+	const phase = phaseOf(isDb ? undefined : dep, activeId, s?.status === "stopped", isDb ? s?.status : undefined);
 	const dtab: DTab = (TABS.some((t) => t.key === tab) ? tab : "deploy") as DTab;
 	const serviceTab = route.pane.kind === "service" ? route.pane.tab : "deployments";
 	const back = `/service/${type}/${id}/${serviceTab}`;
@@ -199,7 +203,7 @@ export function DeploymentPane({ type, id, deploymentId, tab }: { type: ServiceT
 				</button>
 				{(dep || isDb) && <span className={cx("dp-badge", BADGE[phase][0])}>{BADGE[phase][1]}</span>}
 				<span className="grow" />
-				{s && <DeploymentActions type={type} id={id} name={s.name} dep={dep} phase={phase} det={det} />}
+				{s && <DeploymentActions s={s} dep={dep} phase={phase} det={det} />}
 				{createdAt && <span className="dp-time">{fmtMin(ms(createdAt))} {tzGmt()}</span>}
 				<a className="icon-btn" href={href(back)} aria-label="Close" onClick={(e) => { e.preventDefault(); close(); }}>
 					<X className="lucide" />
@@ -225,11 +229,12 @@ export function DeploymentPane({ type, id, deploymentId, tab }: { type: ServiceT
 	);
 }
 
-function DeploymentActions({ type, id, name, dep, phase, det }: { type: ServiceType; id: string; name: string; dep?: Dep; phase: Phase; det: Detail }) {
+function DeploymentActions({ s, dep, phase, det }: { s: CanvasService; dep?: Dep; phase: Phase; det: Detail }) {
+	const { type, id, name } = s;
+	const power = useServicePower();
 	const actions = useServiceActions(type);
 	const rollback = api.rollback.rollback.useMutation();
 	const stop = useStopDeployment();
-	const [removeOpen, setRemoveOpen] = useState(false);
 	const act = async (label: string, fn: () => Promise<unknown>) => {
 		try {
 			await fn();
@@ -247,7 +252,12 @@ function DeploymentActions({ type, id, name, dep, phase, det }: { type: ServiceT
 					<>
 						<button type="button" className="mi" onClick={() => act(`Restarting ${name}…`, () => actions.call(type === "compose" ? "redeploy" : "reload", id, { appName: det?.appName }))}>Restart</button>
 						<button type="button" className="mi" onClick={redeploy}>Redeploy</button>
-						<button type="button" className="mi danger" onClick={() => setRemoveOpen(true)}>Remove</button>
+						<button type="button" className="mi" onClick={() => power.askStop(s)}>Stop</button>
+					</>
+				) : phase === "stopped" ? (
+					<>
+						<button type="button" className="mi" onClick={() => void power.start(s)}>Start</button>
+						<button type="button" className="mi" onClick={redeploy}>Redeploy</button>
 					</>
 				) : phase === "building" ? (
 					<>
@@ -267,28 +277,6 @@ function DeploymentActions({ type, id, name, dep, phase, det }: { type: ServiceT
 					</>
 				)}
 			</Menu>
-			<Dialog open={removeOpen} onClose={() => setRemoveOpen(false)}>
-				<DialogHead title="Remove deployment" onClose={() => setRemoveOpen(false)} />
-				<div className="dialog-body">
-					<p className="muted" style={{ margin: 0 }}>
-						This will stop the active deployment <span className="mono" style={{ color: "var(--fg)" }}>{shown}</span> of{" "}
-						<b style={{ color: "var(--fg)", fontWeight: 500 }}>{name}</b>. The service will stay offline until it is redeployed.
-					</p>
-				</div>
-				<div className="dialog-foot">
-					<button type="button" className="btn" onClick={() => setRemoveOpen(false)}>Cancel</button>
-					<button
-						type="button"
-						className="btn danger"
-						onClick={() => {
-							setRemoveOpen(false);
-							void act(`Removing deployment ${shown}…`, () => actions.call("stop", id));
-						}}
-					>
-						Remove
-					</button>
-				</div>
-			</Dialog>
 		</>
 	);
 }
@@ -304,6 +292,7 @@ function DetailsTab({ type, det, dep, phase, replicas }: { type: ServiceType; de
 	const viaLabel = git ? git.label : type === "compose" ? "Docker Compose" : "Docker Image";
 	const status = {
 		active: [CircleCheck, "Deployment successful", ""],
+		stopped: [CirclePause, "Service stopped", "removed"],
 		removed: [CircleMinus, "Deployment removed", "removed"],
 		failed: [CircleX, "Deployment failed", "failed"],
 		building: [LoaderCircle, "Deployment in progress", "building"],

@@ -11,6 +11,7 @@ import {
 } from "@skyline/server";
 import { db } from "@skyline/server/db";
 import {
+	deferDeployWhileStopped,
 	selectPullRequestApplications,
 	startPullRequestResets,
 } from "@skyline/server/skyline";
@@ -151,6 +152,8 @@ export default async function handler(
 					serverId: app.serverId ?? undefined,
 				};
 
+				if (await deferDeployWhileStopped("application", app.applicationId, "deploy")) continue;
+
 				if (IS_CLOUD && app.serverId) {
 					deploy(jobData).catch((error) => {
 						console.error("Background deployment failed:", error);
@@ -189,6 +192,8 @@ export default async function handler(
 					server: !!composeApp.serverId,
 					serverId: composeApp.serverId ?? undefined,
 				};
+
+				if (await deferDeployWhileStopped("compose", composeApp.composeId, "deploy")) continue;
 
 				if (IS_CLOUD && composeApp.serverId) {
 					deploy(jobData).catch((error) => {
@@ -273,6 +278,8 @@ export default async function handler(
 					continue;
 				}
 
+				if (await deferDeployWhileStopped("application", app.applicationId, "deploy")) continue;
+
 				if (IS_CLOUD && app.serverId) {
 					deploy(jobData).catch((error) => {
 						console.error("Background deployment failed:", error);
@@ -320,6 +327,8 @@ export default async function handler(
 				if (!shouldDeployPaths) {
 					continue;
 				}
+				if (await deferDeployWhileStopped("compose", composeApp.composeId, "deploy")) continue;
+
 				if (IS_CLOUD && composeApp.serverId) {
 					deploy(jobData).catch((error) => {
 						console.error("Background deployment failed:", error);

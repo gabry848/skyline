@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { databaseOfImage, gitProviderLabel, iconFor } from "@/components/rw/lib";
+import { canStart, canStop, databaseOfImage, gitProviderLabel, iconFor, statusOf } from "@/components/rw/lib";
 
 describe("gitProviderLabel", () => {
 	it("names every git source", () => {
@@ -7,6 +7,25 @@ describe("gitProviderLabel", () => {
 	});
 	it("returns nothing for image and compose sources", () => {
 		expect([gitProviderLabel("docker"), gitProviderLabel("raw"), gitProviderLabel(undefined)]).toEqual([undefined, undefined, undefined]);
+	});
+});
+
+describe("stopping and starting", () => {
+	const deployed = { status: "done" };
+	it("offers one action at a time, and none while deploying", () => {
+		const offers = (status: "idle" | "running" | "done" | "error" | "stopped", lastDeployment: { status: string } | null) => {
+			const s = { status, lastDeployment };
+			return [canStop(s), canStart(s)];
+		};
+		expect(offers("done", deployed)).toEqual([true, false]);
+		expect(offers("error", deployed)).toEqual([true, false]);
+		expect(offers("stopped", deployed)).toEqual([false, true]);
+		expect(offers("stopped", { status: "running" })).toEqual([false, false]);
+		expect(offers("running", deployed)).toEqual([false, false]);
+	});
+	it("tells a stopped service from one that was never deployed", () => {
+		expect([statusOf("stopped"), statusOf("idle")]).toEqual(["stopped", "offline"]);
+		expect(canStart({ status: "idle", lastDeployment: null })).toBe(false);
 	});
 });
 

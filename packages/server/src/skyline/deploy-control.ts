@@ -8,6 +8,7 @@ import { ExecError } from "../utils/process/ExecError";
 import { execAsyncRemote } from "../utils/process/execAsync";
 import { isLongCommand, writeCommandFile } from "../utils/process/long-command";
 import { appendStep } from "./deploy-steps";
+import { notRunSinceStopped } from "./service-power";
 
 /**
  * Stopping a deployment from Skyline. "cancel" asks the build to stop (SIGTERM, then SIGKILL
@@ -101,13 +102,14 @@ export const takeBuildStop = (deploymentId: string): BuildStop | undefined => {
 
 /**
  * Closes a stopped deployment: a line and a failed step in its log, status "cancelled".
- * Returns the status for its service: "done" while an earlier deployment is still the live one.
+ * Returns the status for its service: "done" while an earlier deployment is still the live one, "stopped"
+ * when the deploy was starting a stopped service.
  */
 export const settleStoppedDeployment = async (
 	d: { deploymentId: string; logPath: string; applicationId?: string | null; composeId?: string | null },
 	serverId: string | null | undefined,
 	stop: BuildStop,
-): Promise<"done" | "idle"> => {
+): Promise<"done" | "idle" | "stopped"> => {
 	const line = `\n${stopMessage(stop)}\n`;
 	try {
 		if (serverId) await execAsyncRemote(serverId, `printf %s ${quote([line])} >> ${quote([d.logPath])}`);
@@ -124,6 +126,7 @@ export const settleStoppedDeployment = async (
 			? eq(deployments.composeId, d.composeId)
 			: undefined;
 	if (!owner) return "idle";
+	if (d.applicationId ? await notRunSinceStopped("application", d.applicationId) : await notRunSinceStopped("compose", d.composeId!)) return "stopped";
 	const live = await db.query.deployments.findFirst({
 		where: and(owner, eq(deployments.status, "done")),
 		columns: { deploymentId: true },

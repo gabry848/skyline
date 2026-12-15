@@ -75,7 +75,7 @@ const recordSerial = <T,>(fn: () => Promise<T>) => {
 };
 
 export function StagedProvider({ children }: { children: ReactNode }) {
-	const { projectId, environmentId, route, go } = useProject();
+	const { projectId, environmentId, route, go, services } = useProject();
 	const utils = api.useUtils();
 	const [changes, setChanges] = useState<StagedChange[]>([]);
 	const routeRef = useRef(route);
@@ -189,10 +189,24 @@ export function StagedProvider({ children }: { children: ReactNode }) {
 			void utils.rw.canvas.invalidate();
 		}
 		if (list.some((c) => !c.apply)) void utils.invalidate();
-		toast.success(redeploys.size ? `Deploying ${redeploys.size} service${redeploys.size > 1 ? "s" : ""}` : "Changes applied");
+		// a settings change must not wake a service the user stopped: it takes it when it starts
+		const waiting: string[] = [];
+		for (const s of services) {
+			const key = `${s.type}:${s.id}`;
+			if (s.status !== "stopped" || !redeploys.has(key)) continue;
+			const { deferred } = await utils.client.rw.deferRedeploy.mutate({ type: s.type, id: s.id });
+			if (!deferred) continue;
+			redeploys.delete(key);
+			waiting.push(s.name);
+		}
+		if (waiting.length) {
+			void utils.rw.canvas.invalidate();
+			toast.info(`${waiting.join(", ")} ${waiting.length > 1 ? "stay" : "stays"} stopped`, { description: "The changes take effect when you start it." });
+		}
+		if (redeploys.size || !waiting.length) toast.success(redeploys.size ? `Deploying ${redeploys.size} service${redeploys.size > 1 ? "s" : ""}` : "Changes applied");
 		// the cards show the redeploy progress; the bar does not wait for it
 		for (const [, r] of redeploys) void r().catch((e) => toast.error(String(e?.message ?? e)));
-	}, [changes, projectId, remove, utils, go]);
+	}, [changes, projectId, remove, utils, go, services]);
 
 	const value = useMemo(
 		() => ({
@@ -283,7 +297,8 @@ export function StagedBar() {
 		for (const c of changes) m.set(c.serviceKey, [...(m.get(c.serviceKey) ?? []), c]);
 		return [...m.values()];
 	}, [changes]);
-	const redeploying = groups.filter((g) => !g.some(isDeletion)).length;
+	const stopped = new Set(services.filter((s) => s.status === "stopped").map((s) => `${s.type}:${s.id}`));
+	const redeploying = groups.filter((g) => !g.some(isDeletion) && !stopped.has(g[0]!.serviceKey)).length;
 	return (
 		<>
 			<AnimatePresence>

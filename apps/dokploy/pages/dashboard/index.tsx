@@ -22,6 +22,18 @@ function envServices(env?: Env) {
 }
 const iconSrc = (k: string) => `/rw/icons/${DB_ICON[k] ?? "docker"}.svg`;
 
+/** Services stopped on purpose do not count as a problem. */
+function summary(svcs: { status: string }[]) {
+	const online = svcs.filter((s) => s.status === "done").length;
+	const stopped = svcs.filter((s) => s.status === "stopped").length;
+	return {
+		dot: online && online + stopped === svcs.length ? "green" : online ? "yellow" : "gray",
+		text: svcs.length
+			? `${online}/${svcs.length} ${svcs.length === 1 ? "service" : "services"} online${stopped ? ` · ${stopped} stopped` : ""}`
+			: "No services",
+	};
+}
+
 const SORTS = [
 	["updated", "Recent Activity"],
 	["created", "Creation Date"],
@@ -86,10 +98,10 @@ export default function Dashboard() {
 						{list.map((p) => {
 							const env = defaultEnv(p);
 							const svcs = envServices(env);
-							const online = svcs.filter((s) => s.status === "done").length;
+							const { dot, text } = summary(svcs);
 							return (
 								<div key={p.projectId} className="proj-card-wrap">
-								<Link className="proj-card" href={`/project/${p.projectId}`} aria-label={`${p.name} · ${env?.name ?? "production"} · ${svcs.length ? `${online}/${svcs.length} services online` : "no services"}`}>
+								<Link className="proj-card" href={`/project/${p.projectId}`} aria-label={`${p.name} · ${env?.name ?? "production"} · ${text}`}>
 									<div className="pc-head">
 										<span>{p.name}</span>
 									</div>
@@ -98,9 +110,9 @@ export default function Dashboard() {
 											<span key={`${s.key}-${s.name}`} className="pc-ico" title={s.name}><img src={iconSrc(s.key)} alt="" draggable={false} /></span>
 										))}
 										<div className="pc-foot">
-											<span className={cx("dot", svcs.length && online === svcs.length ? "green" : online ? "yellow" : "gray")} />
+											<span className={cx("dot", dot)} />
 											{env?.name ?? "production"}<span>·</span>
-											{svcs.length ? `${online}/${svcs.length} ${svcs.length === 1 ? "service" : "services"} online` : "No services"}
+											{text}
 										</div>
 									</div>
 								</Link>
@@ -116,13 +128,13 @@ export default function Dashboard() {
 						{list.map((p) => {
 							const env = defaultEnv(p);
 							const svcs = envServices(env);
-							const online = svcs.filter((s) => s.status === "done").length;
+							const { dot, text } = summary(svcs);
 							return (
-								<Link key={p.projectId} className="proj-row" href={`/project/${p.projectId}`} aria-label={`${p.name} · ${env?.name ?? "production"} · ${online}/${svcs.length} services online`}>
+								<Link key={p.projectId} className="proj-row" href={`/project/${p.projectId}`} aria-label={`${p.name} · ${env?.name ?? "production"} · ${text}`}>
 									<b style={{ fontWeight: 600, width: 220 }}>{p.name}</b>
 									<span className="row" style={{ gap: 6 }}>{svcs.slice(0, 6).map((s) => <img key={`${s.key}-${s.name}`} src={iconSrc(s.key)} alt="" style={{ width: 16, height: 16 }} />)}</span>
 									<span className="grow" />
-									<span className="row muted" style={{ gap: 8, fontSize: 13 }}><span className="dot green" />{env?.name} · {online}/{svcs.length} services online</span>
+									<span className="row muted" style={{ gap: 8, fontSize: 13 }}><span className={cx("dot", dot)} />{env?.name} · {text}</span>
 									<span className="muted" style={{ fontSize: 13, width: 120, textAlign: "right" }}>{ago(p.createdAt)}</span>
 								</Link>
 							);
