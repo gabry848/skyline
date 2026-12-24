@@ -8,6 +8,7 @@ import {
 	BUILDERS,
 	builderName,
 	buildLogs,
+	type CertificateStatus,
 	createEnvironment,
 	createProject,
 	createService,
@@ -95,6 +96,9 @@ const withService = async (cmd: Command) => {
 };
 
 const statusColor = (s: string) => (s === "done" || s === "running" ? green(s) : s === "error" ? red(s) : yellow(s));
+
+const certificateState = (c: CertificateStatus) =>
+	c.status === "valid" ? dim(`certificate valid until ${c.validTo.slice(0, 10)}`) : (c.status === "failed" ? red : yellow)(`certificate ${c.status}`);
 
 const scopeOptions = (c: Command, service = true) => {
 	c.option("-p, --project <project>", "project name or ID").option("-e, --environment <environment>", "environment name or ID");
@@ -262,18 +266,23 @@ export function registerCommands(program: Command) {
 		.description("Show the linked project, environment and its services")
 		.action(async (_o, cmd: Command) => {
 			const r = await resolved(cmd);
-			const services = r.services.map(describeService);
+			const services = await Promise.all(r.services.map((s) => describeService(r.api, s)));
 			print(
 				outOf(cmd),
 				() => {
 					console.log(`${bold(r.project.name)} / ${r.environment.name}${r.service ? ` / ${bold(r.service.name)}` : ""}  ${dim(r.host)}`);
 					if (!services.length) return console.log(dim("No services yet. Add one with `skyline add`"));
+					const urlOf = (s: (typeof services)[number], i: number) => {
+						const certificate = s.certificates?.find((c) => c.host === r.services[i]!.domains[0]?.host);
+						return `${s.domains[0] ?? ""}${certificate ? `  ${certificateState(certificate)}` : ""}`;
+					};
 					table([
 						[dim("SERVICE"), dim("TYPE"), dim("STATUS"), dim("URL")],
-						...services.map((s) => [`${s.id === r.service?.id ? "› " : "  "}${s.name}`, s.kind, statusColor(s.status), s.domains[0] ?? ""]),
+						...services.map((s, i) => [`${s.id === r.service?.id ? "› " : "  "}${s.name}`, s.kind, statusColor(s.status), urlOf(s, i)]),
 					]);
+					for (const c of services.flatMap((s) => s.certificates ?? [])) if (c.status !== "valid") console.log(`\n${c.host}  ${certificateState(c)}: ${c.reason}`);
 				},
-				{ project: r.project, environment: r.environment, service: r.service ? describeService(r.service) : null, services },
+				{ project: r.project, environment: r.environment, service: services.find((s) => s.id === r.service?.id) ?? null, services },
 			);
 		});
 
@@ -472,7 +481,8 @@ export function registerCommands(program: Command) {
 		.action(async (host: string | undefined, o: Opts & { port?: string; serviceName?: string }, cmd: Command) => {
 			const { api, service } = await withService(cmd);
 			const r = await addDomain(api, service, { host, port: o.port ? Number(o.port) : undefined, serviceName: o.serviceName });
-			print(outOf(cmd), `${service.name} is reachable at ${bold(r.url)}${host ? dim(" (point its DNS to this server)") : ""}`, r);
+			const waiting = r.certificate && r.certificate.status !== "valid" ? `\n${dim("Its HTTPS certificate is not ready yet: `skyline status` tells when it is")}` : "";
+			print(outOf(cmd), `${service.name} is reachable at ${bold(r.url)}${host ? dim(" (point its DNS to this server)") : ""}${waiting}`, r);
 		});
 
 	scopeOptions(program.command("add"), false)
@@ -501,7 +511,7 @@ export function registerCommands(program: Command) {
 		.description("List services")
 		.action(async (_o, cmd: Command) => {
 			const r = await resolved(cmd, "none");
-			const rows = r.services.map(describeService);
+			const rows = await Promise.all(r.services.map((s) => describeService(r.api, s)));
 			print(outOf(cmd), () => (rows.length ? table([[dim("SERVICE"), dim("TYPE"), dim("STATUS"), dim("ID")], ...rows.map((s) => [s.name, s.kind, statusColor(s.status), s.id])]) : console.log(dim("No services"))), rows);
 		});
 	scopeOptions(svc.command("link"), false)

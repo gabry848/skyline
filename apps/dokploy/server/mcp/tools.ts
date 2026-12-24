@@ -127,21 +127,21 @@ export function registerSkylineTools(server: McpServer, api: SkylineApi, log?: C
 
 	tool(
 		"list_services",
-		{ description: "Services of an environment with status, source, domains, volumes and latest deployment", inputSchema: z.object(scope), annotations: read },
+		{ description: "Services of an environment with status, source, domains and their HTTPS certificates, volumes and latest deployment", inputSchema: z.object(scope), annotations: read },
 		(a) =>
 			run(async () => {
 				const r = await resolveScope(api, a);
-				return { project: r.project.name, environment: r.environment.name, services: r.services.map(describeService) };
+				return { project: r.project.name, environment: r.environment.name, services: await Promise.all(r.services.map((s) => describeService(api, s))) };
 			}),
 	);
 
 	tool(
 		"get_service",
-		{ description: "One service: status, source, domains, volumes, latest deployment and variable names", inputSchema: z.object(serviceScope), annotations: read },
+		{ description: "One service: status, source, domains and their HTTPS certificates, volumes, latest deployment and variable names", inputSchema: z.object(serviceScope), annotations: read },
 		(a) =>
 			run(async () => {
 				const { service } = await svc(a);
-				return { ...describeService(service), variables: Object.keys(await listVariables(api, service)) };
+				return { ...(await describeService(api, service)), variables: Object.keys(await listVariables(api, service)) };
 			}),
 	);
 
@@ -340,7 +340,8 @@ export function registerSkylineTools(server: McpServer, api: SkylineApi, log?: C
 	tool(
 		"generate_domain",
 		{
-			description: "Give a service a public URL: a generated domain, or `domain` for a custom one",
+			description:
+				"Give a service a public URL: a generated domain, or `domain` for a custom one. The HTTPS certificate usually takes a few seconds: until get_service shows it as valid, browsers show a security warning",
 			inputSchema: z.object({
 				...serviceScope,
 				domain: z.string().optional().describe("Custom domain; its DNS must point to Skyline"),

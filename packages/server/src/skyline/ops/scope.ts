@@ -1,3 +1,4 @@
+import type { DomainCertificate } from "../certificates/status";
 import { fail, isDatabase, type ServiceType, type SkylineApi } from "./api";
 
 export type Project = { id: string; name: string; description: string | null; environments: Environment[] };
@@ -93,7 +94,13 @@ export const resolveScope = async (api: SkylineApi, ref: ScopeRef, opts: { servi
 	return { project, environment, services, service };
 };
 
-export const describeService = (s: Service) => ({
+/** Certificates of the service's HTTPS domains, or undefined without any and on older panels, which lack this query. */
+export const listCertificates = async (api: SkylineApi, s: Pick<Service, "type" | "id">) => {
+	const rows = await api.query<DomainCertificate[]>("rw.domainCertificates", { type: s.type, id: s.id }).catch(() => []);
+	return rows.length ? rows.map(({ domainId, ...c }) => c) : undefined;
+};
+
+export const describeService = async (api: SkylineApi, s: Service) => ({
 	name: s.name,
 	id: s.id,
 	type: s.type,
@@ -103,6 +110,7 @@ export const describeService = (s: Service) => ({
 	replicas: s.replicas,
 	privateDomain: s.appName,
 	domains: s.domains.map((d) => `${d.https ? "https" : "http"}://${d.host}${d.path && d.path !== "/" ? d.path : ""}`),
+	certificates: s.domains.some((d) => d.https) ? await listCertificates(api, s) : undefined,
 	volumes: s.volumes.map((v) => ({ name: v.volumeName, mountPath: v.mountPath, id: v.mountId })),
 	lastDeployment: s.lastDeployment,
 });

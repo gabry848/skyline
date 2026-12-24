@@ -1,9 +1,14 @@
 import { createPrivateKey, X509Certificate } from "node:crypto";
+import { findApplicationById, findComposeById, findDomainById } from "@skyline/server";
 import { db } from "@skyline/server/db";
-import { certificates } from "@/server/db/schema";
+import { checkServicePermissionAndAccess } from "@skyline/server/services/permission";
+import { certificateStatuses, retryCertificate, usesLetsEncrypt } from "@skyline/server/skyline";
+import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { withPermission } from "@/server/api/trpc";
+import { protectedProcedure, withPermission } from "@/server/api/trpc";
+import { audit } from "@/server/api/utils/audit";
+import { apiFindDomain, certificates } from "@/server/db/schema";
 
 const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
 
@@ -80,4 +85,27 @@ export const rwCertificateProcedures = {
 			info: describeCertificate(input.certificateData),
 			key: input.privateKey ? checkKey(input.certificateData, input.privateKey) : { matches: null, error: null },
 		})),
+
+	/** The certificate each HTTPS domain of the service is served with now, or why it has none. */
+	domainCertificates: protectedProcedure
+		.input(z.object({ type: z.enum(["application", "compose"]), id: z.string().min(1) }))
+		.query(async ({ ctx, input }) => {
+			await checkServicePermissionAndAccess(ctx, input.id, { domain: ["read"] });
+			const service = input.type === "application" ? await findApplicationById(input.id) : await findComposeById(input.id);
+			return certificateStatuses(service.domains, service.serverId);
+		}),
+
+	/** Asks Let's Encrypt once more for a domain Skyline has given up. */
+	retryDomainCertificate: protectedProcedure.input(apiFindDomain).mutation(async ({ ctx, input }) => {
+		const domain = await findDomainById(input.domainId);
+		const serviceId = domain.applicationId ?? domain.composeId;
+		if (!serviceId) throw new TRPCError({ code: "BAD_REQUEST", message: "This domain does not belong to a service" });
+		await checkServicePermissionAndAccess(ctx, serviceId, { domain: ["create"] });
+		if (!usesLetsEncrypt(domain)) throw new TRPCError({ code: "BAD_REQUEST", message: "This domain does not use a Let's Encrypt certificate" });
+		const service = domain.applicationId ? await findApplicationById(serviceId) : await findComposeById(serviceId);
+		await retryCertificate(domain.host, service.serverId).catch((error) => {
+			throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : String(error) });
+		});
+		await audit(ctx, { action: "update", resourceType: "domain", resourceId: domain.domainId, resourceName: domain.host, metadata: { certificate: "retried" } });
+	}),
 };

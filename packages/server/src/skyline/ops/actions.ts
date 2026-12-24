@@ -1,5 +1,5 @@
 import { type DatabaseType, fail, idKey, isDatabase, parseEnv, type SkylineApi } from "./api";
-import type { Environment, Project, Service } from "./scope";
+import { type Environment, listCertificates, type Project, type Service } from "./scope";
 
 type Row = Record<string, unknown>;
 type Ref = Pick<Service, "type" | "id">;
@@ -197,7 +197,8 @@ export const addDomain = async (api: SkylineApi, s: Service, opts: { host?: stri
 	});
 	// Compose stacks read their routing labels at deploy time; apps are routed at once.
 	if (s.type === "compose") await applyChange(api, s);
-	return { url: `${https ? "https" : "http"}://${host}` };
+	if (!https) return { url: `http://${host}` };
+	return { url: `https://${host}`, certificate: (await listCertificates(api, s))?.find((c) => c.host === host) };
 };
 
 export const removeDomain = (api: SkylineApi, domainId: string) => api.mutate("domain.delete", { domainId });

@@ -10,6 +10,7 @@ import {
 	EyeOff,
 	FileCog,
 	Globe,
+	Hourglass,
 	Info,
 	Lock,
 	LockOpen,
@@ -33,7 +34,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { parse as parseYaml } from "yaml";
 import { api } from "@/utils/api";
-import { cx, type ServiceType } from "../../../lib";
+import { cx, type RouterOutputs, type ServiceType } from "../../../lib";
 import { Dialog, DialogHead, Switch, useCopy } from "../../../ui";
 import { Banner, ICO, idKeyOf, type SecDef, type SetDef, type SettingsCtx, useFocusOnMount, useSettings } from "./kit";
 
@@ -51,6 +52,7 @@ type Dom = {
 	serviceName: string | null;
 	certificateType: string;
 };
+type Certificate = RouterOutputs["rw"]["domainCertificates"][number];
 type DomDraft = { host: string; path: string; port: number; https: boolean; serviceName?: string; deleted?: boolean };
 type PortRow = { portId: string; publishedPort: number; targetPort: number; protocol: string; publishMode: string };
 type PortDraft = { published: number; target: number; protocol: "tcp" | "udp"; mode: "ingress" | "host" };
@@ -134,6 +136,11 @@ function PublicNetworking() {
 	const newPorts = x.stagedNames("New TCP Proxy:");
 	const services = api.compose.loadServices.useQuery({ composeId: s.id, type: "cache" }, { enabled: isCompose, retry: false, staleTime: 60_000 });
 	const ipQ = api.settings.getIp.useQuery(undefined, { staleTime: 300_000 });
+	// Unbatched: it waits for Traefik to answer for each domain, and the other queries should not.
+	const certificates = api.rw.domainCertificates.useQuery(
+		{ type: isCompose ? "compose" : "application", id: s.id },
+		{ enabled: domains.some((m) => m.https), retry: false, refetchInterval: (q) => (q.state.data?.some((c) => c.status === "pending") ? 5000 : false), trpc: { context: { skipBatch: true } } },
+	);
 	const ip = (d.server?.ipAddress as string | undefined) || ipQ.data || "server";
 	const svcNames = (services.data as string[] | undefined) ?? [...new Set(domains.map((m) => m.serviceName).filter(Boolean) as string[])];
 	const firstPort = domains[0]?.port ?? 80;
@@ -184,7 +191,7 @@ function PublicNetworking() {
 	return (
 		<>
 			<div className="rws-doms">
-				{domains.map((m) => <DomainRow key={m.domainId} dom={m} services={svcNames} />)}
+				{domains.map((m) => <DomainRow key={m.domainId} dom={m} services={svcNames} certificate={certificates.data?.find((c) => c.domainId === m.domainId)} />)}
 				{ports.map((p) => <PortRowView key={p.portId} p={p} ip={ip} />)}
 				{newDomains.map((n) => {
 					const v = x.draft<(DomDraft & { kind: string }) | null>(n, null);
@@ -260,8 +267,27 @@ function PublicNetworking() {
 	);
 }
 
-function DomainRow({ dom, services }: { dom: Dom; services: string[] }) {
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+/** Why visitors of an HTTPS domain get a security warning. */
+function CertificateProblem({ c, onRetry }: { c: Exclude<Certificate, { status: "valid" }>; onRetry?: () => void }) {
+	const label = { pending: "Certificate pending", failed: "No valid certificate", unknown: "Certificate not checked" }[c.status];
+	return (
+		<span className={cx("rws-cert", c.status)}>
+			{c.status === "pending" ? <Hourglass className="lucide" /> : <CircleAlert className="lucide" />}
+			<span>
+				{label} · {c.reason}
+				{c.status === "pending" && c.nextAttemptAt && ` · next attempt at ${fmtTime(c.nextAttemptAt)}`}
+				{onRetry && <> · <button type="button" className="link" onClick={onRetry}>Try again</button></>}
+			</span>
+		</span>
+	);
+}
+
+function DomainRow({ dom, services, certificate }: { dom: Dom; services: string[]; certificate?: Certificate }) {
 	const x = useSettings();
+	const retry = api.rw.retryDomainCertificate.useMutation({ onSuccess: x.refresh, onError: (e) => toast.error(e.message) });
 	const isCompose = x.s.type === "compose";
 	const name = `Domain:${dom.domainId}`;
 	const real: DomDraft = { host: dom.host, path: dom.path ?? "/", port: dom.port ?? 80, https: dom.https, serviceName: dom.serviceName ?? undefined };
@@ -303,6 +329,7 @@ function DomainRow({ dom, services }: { dom: Dom; services: string[] }) {
 		});
 	};
 	const url = `http${v.https ? "s" : ""}://${v.host}${v.path && v.path !== "/" ? v.path : ""}`;
+	const cert = staged ? undefined : certificate;
 	return (
 		<>
 			<div className={cx("rws-box rws-dom", staged && (v.deleted ? "removed" : "staged"))}>
@@ -312,10 +339,11 @@ function DomainRow({ dom, services }: { dom: Dom; services: string[] }) {
 						{v.host}
 						{v.path && v.path !== "/" && <span className="path">{v.path}</span>}
 					</a>
-					<span className="l2">
+					<span className={cx("l2", cert && "whole")}>
 						→ Port {v.port}
 						{isCompose && v.serviceName && <> · <span className="svc">{v.serviceName}</span></>}
 						{` · ${v.https ? "HTTPS" : "HTTP"}`}
+						{cert?.status === "valid" && ` · certificate valid until ${fmtDay(cert.validTo)}`}
 						{staged && (v.deleted ? " · will be removed" : " · edited")}
 					</span>
 				</span>
@@ -325,6 +353,16 @@ function DomainRow({ dom, services }: { dom: Dom; services: string[] }) {
 				<button type="button" className="rws-ibtn" aria-label={v.deleted ? "Undo delete" : "Delete domain"} onClick={del}>
 					{v.deleted ? <Undo2 className="lucide" /> : <Trash2 className="lucide" />}
 				</button>
+				{cert && cert.status !== "valid" && (
+					<CertificateProblem
+						c={cert}
+						onRetry={
+							cert.status === "failed" && dom.certificateType === "letsencrypt" && !retry.isPending
+								? () => retry.mutate({ domainId: dom.domainId })
+								: undefined
+						}
+					/>
+				)}
 			</div>
 			{editing && (
 				<DomainForm initial={v} services={isCompose ? services : undefined} showPath primary="Update" onSubmit={save} onCancel={() => setEditing(false)} />
