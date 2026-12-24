@@ -1,4 +1,5 @@
 import type { Domain } from "@skyline/server/services/domain";
+import { watchCertificates } from "@skyline/server/skyline/certificates/watch";
 import type { ApplicationNested } from "../builders";
 import {
 	createServiceConfig,
@@ -18,10 +19,12 @@ import {
 } from "./forward-auth";
 import { createPathMiddlewares, removePathMiddlewares } from "./middleware";
 
-export const manageDomain = (app: ApplicationNested, domain: Domain) =>
-	withTraefikConfigLock(app.appName, app.serverId, () =>
+export const manageDomain = async (app: ApplicationNested, domain: Domain) => {
+	await withTraefikConfigLock(app.appName, app.serverId, () =>
 		applyDomain(app, domain),
 	);
+	await watchCertificates([domain], app.serverId);
+};
 
 export const removeDomain = (
 	application: ApplicationNested,

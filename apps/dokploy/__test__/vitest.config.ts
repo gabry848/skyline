@@ -2,9 +2,12 @@ import path from "node:path";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
-// These clone and build real repositories with Docker and Nixpacks, so they need network access and a
-// Docker daemon: run them with `pnpm --filter=dokploy run test:docker`.
-const dockerTests = ["__test__/deploy/application.real.test.ts"];
+// These clone and build real repositories with Docker and Nixpacks, or run Traefik, so they need network
+// access and a Docker daemon: run them with `pnpm --filter=dokploy run test:docker`.
+const dockerTests = [
+	"__test__/deploy/application.real.test.ts",
+	"__test__/skyline/certificates.real.test.ts",
+];
 
 export default defineConfig({
 	test: {

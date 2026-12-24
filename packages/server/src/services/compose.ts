@@ -42,6 +42,7 @@ import {
 	updateDeploymentStatus,
 	writeDeploymentErrorLog,
 } from "./deployment";
+import { watchCertificates } from "../skyline/certificates/watch";
 import { runBuild, settleStoppedDeployment, takeBuildStop } from "../skyline/deploy-control";
 import { appendStep, stepMarker } from "../skyline/deploy-steps";
 import { hasSourceCheckout } from "../skyline/source-checkout";
@@ -306,6 +307,7 @@ export const deployCompose = async ({
 		await updateCompose(composeId, {
 			composeStatus: "done",
 		});
+		await watchCertificates(compose.domains, compose.serverId);
 
 		await sendBuildSuccessNotifications({
 			projectName: compose.environment.project.name,
@@ -425,6 +427,7 @@ export const rebuildCompose = async ({
 		await updateCompose(composeId, {
 			composeStatus: "done",
 		});
+		await watchCertificates(compose.domains, compose.serverId);
 	} catch (error) {
 		const stop = takeBuildStop(deployment.deploymentId);
 		if (stop) {
