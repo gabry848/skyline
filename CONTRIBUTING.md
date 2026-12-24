@@ -16,8 +16,9 @@ pnpm test -- --run
 pnpm check          # formats the files you changed (Biome)
 ```
 
-CI runs the first two on every pull request. Tests that build real repositories with Docker are
-skipped there; run them with `pnpm --filter=dokploy run test:docker` when you change the builders.
+CI runs the first two on every pull request. Tests that need Docker (real builds, certificates from a
+real Traefik) are skipped there; run them with `pnpm --filter=dokploy run test:docker` when you change
+the builders or the certificate checks.
 
 ## Guidelines
 

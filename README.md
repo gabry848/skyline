@@ -25,7 +25,8 @@ is new. See [License and attribution](#license-and-attribution).
   databases (Postgres, MySQL, MariaDB, MongoDB, Redis, libSQL), volumes, S3 buckets,
   functions and SSH sandboxes.
 - **Networking**: generated domains on a wildcard (`<app>.up.<your-domain>`) with HTTPS,
-  custom domains, TCP proxy.
+  custom domains, TCP proxy. Each domain shows the state of its certificate; one that does not
+  arrive is asked for again, three times at most, then reported.
 - **Observability**: per-service and per-environment metrics and logs.
 - **Workspace and account**: people, tokens, SSH keys, templates, usage, notifications.
 
@@ -64,8 +65,9 @@ pnpm test -- --run
 Format the files you change with `pnpm check` (Biome); the repository as a whole does not pass
 `pnpm format-and-lint` yet.
 
-`pnpm --filter=dokploy run test:docker` also runs the tests that clone and build real repositories;
-they need Docker and network access, so CI skips them.
+`pnpm --filter=dokploy run test:docker` also runs the tests that clone and build real repositories,
+and the one where a real Traefik gets certificates from a fake Let's Encrypt; they need Docker and
+network access, so CI skips them.
 
 ## Configuration
 
