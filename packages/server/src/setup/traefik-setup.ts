@@ -304,16 +304,18 @@ const waitUntilStable = async (container: Container) => {
 const ANSI_COLOR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
 // Non-TTY container logs come in frames with an 8-byte header.
-export const lastLogLine = (logs: Buffer) => {
+export const logText = (logs: Buffer) => {
 	let text = "";
 	for (let offset = 0; offset + 8 <= logs.length; ) {
 		const size = logs.readUInt32BE(offset + 4);
 		text += logs.subarray(offset + 8, offset + 8 + size).toString();
 		offset += 8 + size;
 	}
-	const lines = text.replace(ANSI_COLOR, "").trim().split("\n");
-	return (lines.at(-1) ?? "").trim().slice(0, 300);
+	return text.replace(ANSI_COLOR, "").trim();
 };
+
+export const lastLogLine = (logs: Buffer) =>
+	(logText(logs).split("\n").at(-1) ?? "").trim().slice(0, 300);
 
 export const initializeTraefikService = async ({
 	env,
