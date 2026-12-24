@@ -88,6 +88,12 @@ void app.prepare().then(async () => {
 				console.error("Failed to start the metrics collector:", error);
 			});
 		}
+		if (!IS_CLOUD && PRIMARY) {
+			const { startCertificateWatcher } = await import("@skyline/server/skyline");
+			startCertificateWatcher().catch((error) => {
+				console.error("Failed to start the certificate watcher:", error);
+			});
+		}
 		if (process.env.NODE_ENV === "production" && !IS_CLOUD && PRIMARY) {
 			createDefaultMiddlewares();
 			await initializeNetwork();

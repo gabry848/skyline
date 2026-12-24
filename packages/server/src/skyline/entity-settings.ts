@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
 import { ensureSkylineSchema, entitySettings } from "./db";
 
-export type EntityType = "server" | "project" | "service" | "environment" | "mount";
+export type EntityType = "server" | "project" | "service" | "environment" | "mount" | "host";
 
 export const getEntitySettings = async <T = unknown>(
 	entityType: EntityType,
@@ -22,6 +22,15 @@ export const getEntitySettings = async <T = unknown>(
 			),
 		);
 	return Object.fromEntries(rows.map((r) => [r.entityId, r.value as T]));
+};
+
+export const listEntitySettings = async <T = unknown>(entityType: EntityType, key: string): Promise<T[]> => {
+	await ensureSkylineSchema();
+	const rows = await db
+		.select()
+		.from(entitySettings)
+		.where(and(eq(entitySettings.entityType, entityType), eq(entitySettings.key, key)));
+	return rows.map((r) => r.value as T);
 };
 
 export const setEntitySetting = async (

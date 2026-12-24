@@ -1,4 +1,5 @@
 export * from "./backup-storage";
+export * from "./certificates/watch";
 export * from "./db";
 export * from "./entity-settings";
 export * from "./logs/store";
