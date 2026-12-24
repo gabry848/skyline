@@ -1,7 +1,7 @@
 import { lt, sql } from "drizzle-orm";
-import postgres from "postgres";
 import { docker } from "../../constants";
-import { db, dbUrl } from "../../db";
+import { db } from "../../db";
+import { every, runInOneProcess } from "../background";
 import { ensureSkylineSchema, type MetricRow, metric5m, metricRaw, netFlows } from "../db";
 import { startLogCollector } from "../logs/store";
 import { getRetentionSettings } from "../settings";
@@ -137,55 +137,21 @@ export const cleanupMetrics = async () => {
 	await db.delete(netFlows).where(lt(netFlows.ts, new Date(Date.now() - metricsDays * 86_400_000)));
 };
 
-const every = (ms: number, label: string, fn: () => Promise<unknown>) => {
-	let running = false;
-	const tick = async () => {
-		if (running) return;
-		running = true;
-		try {
-			await fn();
-		} catch (error) {
-			console.error(`[skyline-metrics] ${label} failed:`, error instanceof Error ? error.message : error);
-		} finally {
-			running = false;
-		}
-	};
-	void tick();
-	return setInterval(tick, ms);
-};
-
 let started = false;
 
-/**
- * Starts the background collector. Only one process per database collects: the others keep
- * retrying the advisory lock, so a restarted or second instance takes over cleanly.
- */
+/** Starts the background collector. */
 export const startMetricsCollector = async () => {
 	if (started) return;
 	started = true;
 	await ensureSkylineSchema();
-	const lockClient = postgres(dbUrl, { max: 1, idle_timeout: 0 });
-	const tryLock = async () => {
-		const [row] = await lockClient`SELECT pg_try_advisory_lock(${LOCK_KEY}) AS locked`;
-		return Boolean(row?.locked);
-	};
-	const run = () => {
-		every(HOST_EVERY_MS, "host sample", collectHost);
-		every(CONTAINERS_EVERY_MS, "container sample", collectContainers);
-		every(VOLUMES_EVERY_MS, "volume sample", collectVolumes);
-		every(60_000, "flow sample", collectFlows);
-		every(ROLLUP_EVERY_MS, "rollup", rollup);
-		every(CLEANUP_EVERY_MS, "cleanup", cleanupMetrics);
+	await runInOneProcess(LOCK_KEY, () => {
+		every(HOST_EVERY_MS, "[skyline-metrics] host sample", collectHost);
+		every(CONTAINERS_EVERY_MS, "[skyline-metrics] container sample", collectContainers);
+		every(VOLUMES_EVERY_MS, "[skyline-metrics] volume sample", collectVolumes);
+		every(60_000, "[skyline-metrics] flow sample", collectFlows);
+		every(ROLLUP_EVERY_MS, "[skyline-metrics] rollup", rollup);
+		every(CLEANUP_EVERY_MS, "[skyline-metrics] cleanup", cleanupMetrics);
 		console.log("[skyline-metrics] collector running");
 		startLogCollector(docker).catch((e) => console.error("[skyline-logs] failed to start:", e));
-	};
-	if (await tryLock()) return run();
-	const retry = setInterval(async () => {
-		try {
-			if (await tryLock()) {
-				clearInterval(retry);
-				run();
-			}
-		} catch {}
-	}, 60_000);
+	});
 };
