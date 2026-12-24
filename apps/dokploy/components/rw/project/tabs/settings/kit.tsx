@@ -84,7 +84,7 @@ export function useSettingsCtx(s: CanvasService, d: Detail): SettingsCtx {
 	const c = utils.client;
 	const refresh = useCallback(async () => {
 		const one = (utils as unknown as Record<string, { one: { invalidate: () => Promise<void> } }>)[s.type];
-		await Promise.all([one?.one.invalidate(), utils.rw.canvas.invalidate()]);
+		await Promise.all([one?.one.invalidate(), utils.rw.canvas.invalidate(), utils.rw.domainCertificates.invalidate()]);
 	}, [utils, s.type]);
 	return {
 		s,

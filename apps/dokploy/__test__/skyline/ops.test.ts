@@ -1,6 +1,8 @@
 import {
+	addDomain,
 	buildLogs,
 	createService,
+	describeService,
 	OpsError,
 	parseBuilder,
 	parseEnv,
@@ -148,6 +150,39 @@ describe("builders", () => {
 		await expect(createService(api, { id: "e-prod", name: "production", projectId: "p1" }, { image: "nginx", builder: "dockerfile" })).rejects.toThrow("takes no builder");
 		expect(api.calls).toEqual([]);
 		await expect(setBuilder(api, { type: "postgres", id: "d1", name: "Postgres" } as Service, "dockerfile")).rejects.toThrow("only apps have a builder");
+	});
+});
+
+describe("certificates", () => {
+	const domain = { domainId: "dom1", host: "api.example.com", https: true, port: 3000, path: "/", serviceName: null };
+	const service = { type: "application", id: "a1", name: "api", appName: "shop-api-x", domains: [domain], volumes: [] } as unknown as Service;
+	const failed = { host: "api.example.com", status: "failed", reason: "Let's Encrypt: Certificate not found" };
+	const panel = (certificates: unknown) => {
+		const query = vi.fn(async (path: string) => {
+			if (path === "rw.domainCertificates" && certificates) return certificates as never;
+			throw new Error(`No procedure found on path "${path}"`);
+		});
+		return { query, mutate: vi.fn(async (path: string) => (path === "domain.generateDomain" ? "api-x.up.example.com" : {}) as never) } satisfies SkylineApi;
+	};
+
+	it("come with the domains of a service", async () => {
+		const api = panel([{ domainId: "dom1", ...failed }]);
+		expect(await describeService(api, service)).toMatchObject({ domains: ["https://api.example.com"], certificates: [failed] });
+		expect(api.query.mock.calls).toEqual([["rw.domainCertificates", { type: "application", id: "a1" }]]);
+	});
+
+	it("are not asked for without HTTPS, and left out by panels that do not know them", async () => {
+		const api = panel(null);
+		expect((await describeService(api, { ...service, domains: [{ ...domain, https: false }] })).certificates).toBeUndefined();
+		expect(api.query).not.toHaveBeenCalled();
+		expect(await describeService(api, service)).toMatchObject({ domains: ["https://api.example.com"], certificates: undefined });
+	});
+
+	it("tell that a domain just added is not ready yet", async () => {
+		const pending = { host: "api-x.up.example.com", status: "pending", reason: "Waiting for Let's Encrypt", nextAttemptAt: "2026-12-24T16:01:00.000Z" };
+		const api = panel([{ domainId: "dom1", ...failed }, { domainId: "dom2", ...pending }]);
+		expect(await addDomain(api, service)).toEqual({ url: "https://api-x.up.example.com", certificate: pending });
+		expect(await addDomain(panel(null), service, { host: "api.localhost" })).toEqual({ url: "http://api.localhost" });
 	});
 });
 
